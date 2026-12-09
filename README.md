@@ -1,7 +1,5 @@
 # Laravel Alter Documentation
 
-Dec 8, 2026
-
 Laravel Alter (`souravmsh/laravel-alter`) runs small database changes once each, from timestamped files, and records them in an `alters` table shaped like Laravel's `migrations` table. It complements migrations and does not replace them: run `php artisan migrate` first, then `php artisan alter`. It has been tested on Laravel 12 with SQLite and MariaDB 10.11.
 
 ## How it works

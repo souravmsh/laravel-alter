@@ -1,6 +1,5 @@
 # Laravel Alter Documentation
 
-Dec 8, 2026
 Laravel Alter (`souravmsh/laravel-alter`) runs small database changes once each, from timestamped files, and records them in an `alters` table shaped like Laravel's `migrations` table. It complements migrations and does not replace them: run `php artisan migrate` first, then `php artisan alter`. It has been tested on Laravel 12 with SQLite and MariaDB 10.11.
 
 ## How it works
@@ -260,7 +259,43 @@ laravel-alter/
         └── StatusCommand.php     (alter:status)
 ```
 
-## Safety and limits
+### composer.json
+
+```json
+{
+  "name": "souravmsh/laravel-alter",
+  "description": "Run one-off database changes once each, tracked per statement.",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": "^8.2",
+    "illuminate/console": "^11.0|^12.0|^13.0",
+    "illuminate/database": "^11.0|^12.0|^13.0",
+    "illuminate/support": "^11.0|^12.0|^13.0"
+  },
+  "autoload": { "psr-4": { "Souravmsh\\\\LaravelAlter\\\\": "src/" } },
+  "extra": { "laravel": { "providers": ["Souravmsh\\\\LaravelAlter\\\\AlterServiceProvider"] } }
+}
+```
+
+### src/Facades/Alter.php
+
+```php
+<?php
+
+namespace Souravmsh\LaravelAlter\Facades;
+
+use Illuminate\Support\Facades\Facade;
+use Souravmsh\LaravelAlter\Services\AlterManager;
+
+class Alter extends Facade
+{
+    protected static function getFacadeAccessor(): string
+    {
+        return AlterManager::class;
+    }
+}
+```
 - Back up the database before running destructive statements.
 - MySQL and MariaDB commit schema changes immediately. If a function runs several schema changes and one fails, the earlier ones stay, so keep one schema change per statement.
 - Automatic transactions cover only inserts, updates and deletes. A schema change or `TRUNCATE` after a data change commits that data first.

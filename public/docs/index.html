@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Laravel Alter — Small database changes, run once each</title>
+<meta name="description" content="Laravel Alter runs small, one-off database changes once each from timestamped files, tracked per statement — with targeted runs, skip, and per-statement rollback.">
+<style>
+  :root{
+    --bg:#0b1120; --bg2:#0f1a30; --card:#111c33; --card2:#16233f;
+    --text:#e8eef9; --muted:#9db1d1; --accent:#ff5c5c; --accent2:#ffb35c;
+    --green:#4ade80; --border:#22335a; --code:#0a0f1d;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.65}
+  a{color:var(--accent2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em;background:#1b2a49;padding:.12em .4em;border-radius:6px;color:#ffd7a8}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+
+  /* Nav */
+  nav{position:sticky;top:0;z-index:10;background:rgba(11,17,32,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  nav .wrap{display:flex;align-items:center;gap:28px;height:60px}
+  .brand{font-weight:800;font-size:1.12rem;color:var(--text);display:flex;gap:9px;align-items:center}
+  .brand .dot{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:inline-flex;align-items:center;justify-content:center;color:#14100a;font-weight:900;font-size:.85rem}
+  nav .links{display:flex;gap:22px;margin-left:auto;font-size:.94rem}
+  nav .links a{color:var(--muted)}
+  nav .links a:hover{color:var(--text);text-decoration:none}
+  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:9px 18px;font-weight:600;font-size:.95rem;border:1px solid transparent;cursor:pointer;transition:transform .08s ease}
+  .btn:active{transform:translateY(1px)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#1c1206}
+  .btn-primary:hover{text-decoration:none;opacity:.92}
+  .btn-ghost{border-color:var(--border);color:var(--text);background:transparent}
+  .btn-ghost:hover{text-decoration:none;border-color:var(--accent2)}
+  @media(max-width:760px){nav .links{display:none}}
+
+  /* Hero */
+  .hero{background:radial-gradient(900px 480px at 20% -10%,#2a1a3a 0%,transparent 60%),radial-gradient(900px 520px at 90% -10%,#12305c 0%,transparent 60%),linear-gradient(180deg,var(--bg2),var(--bg));padding:84px 0 64px;text-align:center}
+  .hero h1{font-size:clamp(2.2rem,5.2vw,3.6rem);line-height:1.12;letter-spacing:-.02em;max-width:820px;margin:0 auto 18px}
+  .hero h1 .grad{background:linear-gradient(92deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lead{color:var(--muted);font-size:1.14rem;max-width:680px;margin:0 auto 30px}
+  .hero .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-bottom:42px}
+  .badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:44px}
+  .badge{font-size:.82rem;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:5px 13px;background:rgba(255,255,255,.03)}
+  .badge b{color:var(--text)}
+
+  /* Code window */
+  .codewin{text-align:left;background:var(--code);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;max-width:760px;margin:0 auto;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  .codewin .bar{display:flex;align-items:center;gap:8px;padding:11px 16px;background:#101a2e;border-bottom:1px solid var(--border);font-size:.82rem;color:var(--muted)}
+  .codewin .bar .tdots{display:flex;gap:7px}
+  .codewin .bar .tdots span{width:11px;height:11px;border-radius:50%}
+  .codewin pre{padding:20px 22px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9rem;line-height:1.7;color:#d7e3f8}
+  .codewin .k{color:#ff7b72}.codewin .s{color:#a5d6a7}.codewin .c{color:#7d8bab;font-style:italic}.codewin .f{color:#79c0ff}
+  .copybtn{margin-left:auto;background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:7px;padding:3px 10px;font-size:.78rem;cursor:pointer}
+  .copybtn:hover{color:var(--text);border-color:var(--accent2)}
+
+  section{padding:74px 0}
+  section.alt{background:var(--bg2);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+  h2{font-size:1.85rem;letter-spacing:-.01em;margin-bottom:10px;text-align:center}
+  .sub{color:var(--muted);text-align:center;max-width:640px;margin:0 auto 42px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
+  .card:hover{border-color:#33508a}
+  .card .ico{font-size:1.5rem;margin-bottom:12px}
+  .card h3{font-size:1.05rem;margin-bottom:8px}
+  .card p{color:var(--muted);font-size:.94rem}
+  .card p code{font-size:.85em}
+
+  .flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap;justify-content:center;margin-top:8px}
+  .step{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;max-width:210px;text-align:center}
+  .step b{display:block;margin-bottom:5px}
+  .step span{color:var(--muted);font-size:.88rem}
+  .arrow{display:flex;align-items:center;padding:0 10px;color:var(--accent2);font-size:1.3rem;font-weight:700}
+  @media(max-width:900px){.arrow{transform:rotate(90deg);padding:8px 0}.flow{flex-direction:column;align-items:center}}
+
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;font-size:.95rem}
+  th,td{padding:13px 18px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}
+  th{background:var(--card2);font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  tr:last-child td{border-bottom:none}
+  td:first-child{white-space:nowrap}
+  .cmd{color:#ffd7a8;font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
+  .tblwrap{overflow-x:auto;border-radius:var(--radius)}
+
+  .twocol{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  @media(max-width:860px){.twocol{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:28px}
+  .panel h3{margin-bottom:14px;font-size:1.15rem}
+  .panel p{color:var(--muted);font-size:.95rem;margin-bottom:14px}
+  .panel ul{margin:0 0 6px 20px;color:var(--muted);font-size:.95rem}
+  .panel li{margin-bottom:8px}
+  .panel li::marker{color:var(--accent2)}
+
+  .stats{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;text-align:center}
+  .stat{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:22px 34px;min-width:170px}
+  .stat b{display:block;font-size:1.8rem;background:linear-gradient(92deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat span{color:var(--muted);font-size:.88rem}
+
+  footer{border-top:1px solid var(--border);padding:44px 0;color:var(--muted);font-size:.92rem}
+  footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  .kbd-hint{font-size:.85rem;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <span class="brand"><span class="dot">A</span> Laravel Alter</span>
+  <div class="links">
+    <a href="#features">Features</a>
+    <a href="#how">How it works</a>
+    <a href="#commands">Commands</a>
+    <a href="#rollback">Rollback</a>
+    <a href="#transactions">Transactions</a>
+  </div>
+  <a class="btn btn-ghost" href="https://github.com/souravmsh/laravel-alter" target="_blank" rel="noopener">GitHub</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <h1>Small database changes.<br><span class="grad">Run once each. Tracked per statement.</span></h1>
+  <p class="lead">Laravel Alter records one-off schema and data tweaks in timestamped files, executes each statement exactly once, and can undo any statement that carries its own rollback — no more editing already-run migrations.</p>
+  <div class="cta">
+    <a class="btn btn-primary" href="#install">Get started</a>
+    <a class="btn btn-ghost" href="https://github.com/souravmsh/laravel-alter" target="_blank" rel="noopener">View source</a>
+  </div>
+  <div class="badges">
+    <span class="badge">PHP <b>^8.2</b></span>
+    <span class="badge">Laravel <b>^11 / ^12 / ^13</b></span>
+    <span class="badge">Tested on <b>Laravel 12 · SQLite</b></span>
+    <span class="badge">License <b>MIT</b></span>
+  </div>
+
+  <div class="codewin">
+    <div class="bar">
+      <span class="tdots"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></span>
+      database/alters/2026_12_08_233800_user_changes.php
+      <button class="copybtn" data-copy="sample" type="button">Copy</button>
+    </div>
+    <pre id="sample"><span class="c">&lt;?php</span>
+<span class="k">use</span> Souravmsh\LaravelAlter\Facades\Alter;
+
+Alter::<span class="f">date</span>(<span class="s">'2026-12-09'</span>)
+    -><span class="f">add</span>(<span class="s">'create-column-users-phone'</span>, <span class="k">fn</span> () =&gt; Schema::<span class="f">table</span>(<span class="s">'users'</span>, <span class="k">fn</span> ($t) =&gt; $t-&gt;<span class="f">string</span>(<span class="s">'phone'</span>, <span class="k">20</span>)-&gt;<span class="f">nullable</span>()),
+        <span class="k">fn</span> () =&gt; Schema::<span class="f">table</span>(<span class="s">'users'</span>, <span class="k">fn</span> ($t) =&gt; $t-&gt;<span class="f">dropColumn</span>(<span class="s">'phone'</span>)))   <span class="c">// rollback</span>
+    -><span class="f">add</span>(<span class="s">'update-users-status'</span>, <span class="s">"UPDATE users SET status = 'active' WHERE status IS NULL"</span>,
+        <span class="s">"UPDATE users SET status = NULL WHERE status = 'active'"</span>); <span class="c">// rollback</span></pre>
+  </div>
+</div></header>
+
+<section id="features"><div class="wrap">
+  <h2>Why Alter?</h2>
+  <p class="sub">Migrations track whole files. Alter tracks individual statements — built for the small, one-off changes that happen after deployment.</p>
+  <div class="grid">
+    <div class="card"><div class="ico">🎯</div><h3>Per-statement tracking</h3><p>Every statement is recorded by <b>file + key</b> in an <code>alters</code> table. Append new statements to an old file and only the new ones run — no editing already-run history.</p></div>
+    <div class="card"><div class="ico">⏪</div><h3>Optional rollback</h3><p>Give any statement an inverse as its 3rd parameter and <code>alter:rollback</code> can undo it precisely — batched, stepped, by file, or by key.</p></div>
+    <div class="card"><div class="ico">🚀</div><h3>Targeted runs</h3><p>Run everything pending, one file, or a single statement with <code>--file</code>/<code>--key</code>. Already-run statements are never re-executed.</p></div>
+    <div class="card"><div class="ico">⏭️</div><h3>Skip unblocks you</h3><p>A broken statement no longer blocks everything behind it. Mark it skipped in one command and move on.</p></div>
+    <div class="card"><div class="ico">🔒</div><h3>Transactions, global + per-statement</h3><p>A global switch in <code>config/alter.php</code> with per-statement <code>true</code>/<code>false</code> overrides — and automatic verb detection so schema changes never start a transaction.</p></div>
+    <div class="card"><div class="ico">🩺</div><h3>Visible state</h3><p><code>alter:status</code> shows pending, done, and skipped statements with rollback availability — plus orphaned rows whose file was deleted.</p></div>
+    <div class="card"><div class="ico">🛡️</div><h3>Safe by default</h3><p>Production confirmation, a shared run lock (run / rollback / skip can't race), shape-validated tracking table, and SQLSTATE-aware error hints.</p></div>
+    <div class="card"><div class="ico">🧩</div><h3>SQL or functions</h3><p>Raw SQL strings, Schema builder, query builder, Eloquent — per statement, your choice. Multiple dates and keys per file.</p></div>
+  </div>
+</div></section>
+
+<section class="alt" id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">It complements migrations — it doesn't replace them. Run <code>php artisan migrate</code> first, then <code>php artisan alter</code>.</p>
+  <div class="flow">
+    <div class="step"><b>1 · Write</b><span><code>alter:make</code> creates <code>database/alters/&lt;timestamp&gt;_name.php</code></span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>2 · Run</b><span><code>alter</code> executes pending statements in file order, top to bottom</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>3 · Record</b><span>Each success inserts a row into <code>alters</code> (file, key, type, batch)</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>4 · Undo if needed</b><span><code>alter:rollback</code> runs the inverse and removes the row</span></div>
+  </div>
+  <p class="sub" style="margin-top:38px">A failure stops the run at that statement: it isn't recorded, so you fix it and re-run — or skip it and move on.</p>
+</div></section>
+
+<section id="install"><div class="wrap">
+  <h2>Installation</h2>
+  <p class="sub">No install command and no migration to run for the tracking table — the package creates it automatically on first use.</p>
+  <div class="twocol">
+    <div class="panel">
+      <h3>Set up</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">Terminal<button class="copybtn" data-copy="install" type="button">Copy</button></div>
+        <pre id="install"><span class="c"># until published, use a Composer path repository</span>
+composer config repositories.alter path ../laravel-alter
+composer require souravmsh/laravel-alter:@dev
+
+php artisan alter:make user_changes   <span class="c"># creates database/alters/…</span>
+php artisan alter                     <span class="c"># first run creates the alters table</span></pre>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Optional configuration</h3>
+      <p>Publish the config only if you want to customise it — everything works with defaults:</p>
+      <div class="codewin" style="box-shadow:none;margin:0 0 16px">
+        <div class="bar">Terminal<button class="copybtn" data-copy="publish" type="button">Copy</button></div>
+        <pre id="publish">php artisan vendor:publish --tag=<span class="s">"alter-config"</span></pre>
+      </div>
+      <ul>
+        <li><code>table</code> — tracking table name (default <code>alters</code>)</li>
+        <li><code>directory</code> — alter files folder (default <code>alters</code>)</li>
+        <li><code>default_transaction</code> — global switch, shipped <code>true</code></li>
+        <li><code>lock.key</code> / <code>lock.ttl</code> — concurrent-run protection</li>
+        <li><code>detect_types</code> — store the detected SQL type per statement</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="alt" id="commands"><div class="wrap">
+  <h2>Commands</h2>
+  <p class="sub">Five commands. Run <code>php artisan &lt;command&gt; --help</code> for exact options.</p>
+  <div class="tblwrap"><table>
+    <tr><th>Command</th><th>What it does</th></tr>
+    <tr><td><span class="cmd">alter</span></td><td>Run all pending statements as one batch</td></tr>
+    <tr><td><span class="cmd">alter --file=x --key=y</span></td><td>Run one specific pending statement (already-run statements never re-run)</td></tr>
+    <tr><td><span class="cmd">alter --file=x</span></td><td>Run only the pending statements in one file</td></tr>
+    <tr><td><span class="cmd">alter:make name</span></td><td>Create a timestamped alter file</td></tr>
+    <tr><td><span class="cmd">alter:status</span></td><td>Pending / done / skipped statements, rollback availability, orphaned rows</td></tr>
+    <tr><td><span class="cmd">alter:skip --file=x --key=y</span></td><td>Mark one statement done without running it</td></tr>
+    <tr><td><span class="cmd">alter:skip --file=x</span></td><td>Mark every pending statement in the file done</td></tr>
+    <tr><td><span class="cmd">alter:rollback</span></td><td>Roll back the last batch, newest first — only statements with a rollback run their inverse, others are skipped &amp; reported</td></tr>
+    <tr><td><span class="cmd">alter:rollback --step=2</span></td><td>Roll back the last 2 batches</td></tr>
+    <tr><td><span class="cmd">alter:rollback --file=x --key=y</span></td><td>Roll back one statement (or a whole file with <code>--file=x</code>)</td></tr>
+  </table></div>
+  <p class="sub" style="margin-top:22px;margin-bottom:0"><code>alter</code> and <code>alter:skip</code> accept <code>--force</code>; <code>alter:rollback</code> deliberately has no bypass — production always confirms.</p>
+</div></section>
+
+<section id="rollback"><div class="wrap">
+  <h2>Rollback, per statement</h2>
+  <p class="sub">The 3rd <code>add()</code> parameter is the inverse operation. Only statements that define one can be rolled back — the rest are reported and left untouched.</p>
+  <div class="twocol">
+    <div class="panel">
+      <h3>Define forward + inverse together</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">user_changes.php<button class="copybtn" data-copy="rb" type="button">Copy</button></div>
+        <pre id="rb">Alter::<span class="f">date</span>(<span class="s">'2026-12-09'</span>)
+    -><span class="f">add</span>(<span class="s">'insert-tag'</span>, <span class="s">"INSERT INTO tags (name) VALUES ('news')"</span>,
+        <span class="s">"DELETE FROM tags WHERE name = 'news'"</span>)              <span class="c">// ✅ rollbackable</span>
+    -><span class="f">add</span>(<span class="s">'update-users-status'</span>, <span class="s">"UPDATE users SET status = 'active'"</span>)             <span class="c">// ❌ no rollback — stays done</span>
+    -><span class="f">add</span>(<span class="s">'add-phone-column'</span>, <span class="k">fn</span> () =&gt; Schema::<span class="f">table</span>(<span class="s">'users'</span>, <span class="k">fn</span> ($t) =&gt; $t-&gt;<span class="f">string</span>(<span class="s">'phone'</span>)),
+        <span class="k">fn</span> () =&gt; Schema::<span class="f">table</span>(<span class="s">'users'</span>, <span class="k">fn</span> ($t) =&gt; $t-&gt;<span class="f">dropColumn</span>(<span class="s">'phone'</span>))); <span class="c">// ✅ rollbackable</span></pre>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Semantics</h3>
+      <ul>
+        <li>Newest first, stops at the first error — already-undone statements stay undone, the failed one keeps its row, so re-running resumes.</li>
+        <li>Inverse + tracking-row delete share a transaction where one applies.</li>
+        <li>A rolled-back statement is pending again — skip it afterwards or remove it to undo permanently.</li>
+        <li>Skipped statements never ran, so they're never rollback targets.</li>
+        <li>FK-blocked inverses fail safely with a child-first hint; foreign-key checks are never disabled for you.</li>
+        <li>Adding a <code>rollback:</code> later works — it's read fresh from the file at rollback time.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="alt" id="transactions"><div class="wrap">
+  <h2>Transactions that know the command</h2>
+  <p class="sub">Detection checks each query just before it runs — data commands get transactions, schema changes and selects are ignored in auto mode.</p>
+  <div class="twocol">
+    <div class="panel">
+      <h3>Global switch + per-statement override</h3>
+      <ul>
+        <li><code>default_transaction: true</code> (shipped) — auto by command.</li>
+        <li><code>transaction: true</code> (4th param) — force-wrap the whole statement.</li>
+        <li><code>transaction: false</code> — opt out (e.g. chunked updates).</li>
+        <li><code>default_transaction: false</code> — vetoes everything, even explicit <code>true</code>.</li>
+      </ul>
+    </div>
+    <div class="panel">
+      <h3>By command type</h3>
+      <ul>
+        <li><code>INSERT / UPDATE / DELETE</code> — transaction started at first such query.</li>
+        <li><code>CREATE / ALTER / DROP / TRUNCATE / SELECT</code> — ignored in auto mode (MySQL DDL implicit-commits anyway).</li>
+        <li>Rollback SQL is judged by its **own** verb, under the same rules.</li>
+        <li>Tracking row commits or rolls back with the statement.</li>
+      </ul>
+    </div>
+  </div>
+  <div style="margin-top:44px">
+    <div class="stats">
+      <div class="stat"><b>18</b><span>feature tests passing</span></div>
+      <div class="stat"><b>85</b><span>assertions (SQLite)</span></div>
+      <div class="stat"><b>30</b><span>smoke checks passing</span></div>
+      <div class="stat"><b>5</b><span>commands, that's it</span></div>
+    </div>
+    <p class="sub" style="margin-top:20px;margin-bottom:0">PHP ^8.2 · Laravel ^11/^12/^13 · verified on Laravel 12 + SQLite (MariaDB run pending)</p>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <span><b style="color:var(--text)">Laravel Alter</b> — <code>souravmsh/laravel-alter</code> · MIT License</span>
+  <span>
+    <a href="https://github.com/souravmsh/laravel-alter" target="_blank" rel="noopener">GitHub</a> ·
+    <a href="https://github.com/souravmsh/laravel-alter/blob/main/README.md" target="_blank" rel="noopener">README</a> ·
+    <span class="kbd-hint">Back up before destructive statements. Alter files are code — review and commit them like migrations.</span>
+  </span>
+</div></footer>
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var el = document.getElementById(btn.getAttribute('data-copy'));
+    if (!el) return;
+    var text = el.innerText;
+    function done() { btn.textContent = 'Copied ✓'; setTimeout(function(){ btn.textContent = 'Copy'; }, 1600); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
+    } else { fallback(); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) { btn.textContent = 'Select & copy'; }
+      document.body.removeChild(ta);
+    }
+  });
+});
+</script>
+</body>
+</html>

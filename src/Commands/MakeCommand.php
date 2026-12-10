@@ -16,19 +16,30 @@ class MakeCommand extends Command
     public function handle(AlterManager $manager): int
     {
         if (! is_dir($manager->path())) {
-            mkdir($manager->path(), 0755, true);
+            @mkdir($manager->path(), 0755, true);
         }
 
-        $file = date('Y_m_d_His').'_'.Str::slug($this->argument('name'), '_').'.php';
-        $path = $manager->path().'/'.$file;
-
-        if (file_exists($path)) {
-            $this->components->error("Alter [$file] already exists.");
+        if (! is_dir($manager->path())) {
+            $this->components->error('Could not create the alters directory.');
 
             return self::FAILURE;
         }
 
-        file_put_contents($path, <<<'PHP'
+        $slug = Str::slug($this->argument('name'), '_');
+        $file = date('Y_m_d_His').'_'.($slug !== '' ? $slug : 'alter').'.php';
+        $path = $manager->path().'/'.$file;
+
+        $handle = @fopen($path, 'x');
+
+        if ($handle === false) {
+            $this->components->error(file_exists($path)
+                ? "Alter [{$file}] already exists."
+                : "Could not create alter [{$file}].");
+
+            return self::FAILURE;
+        }
+
+        $contents = <<<'PHP'
         <?php
 
         use Illuminate\Support\Facades\DB;
@@ -36,9 +47,20 @@ class MakeCommand extends Command
         use Souravmsh\LaravelAlter\Facades\Alter;
 
         // Alter::date('YYYY-MM-DD')
-        //     ->add('unique-key', 'SQL statement');
+        //     ->add('unique-key', 'SQL statement', 'Rollback SQL');
+        //     ->add('unique-key', 'SQL statement', 'Rollback SQL', transaction: false);
 
-        PHP);
+        PHP;
+
+        $written = fwrite($handle, $contents);
+        fclose($handle);
+
+        if ($written === false) {
+            @unlink($path);
+            $this->components->error("Could not write alter [{$file}].");
+
+            return self::FAILURE;
+        }
 
         $directory = Config::get('alter.directory', 'alters');
         $this->components->info("Alter [database/{$directory}/$file] created successfully.");

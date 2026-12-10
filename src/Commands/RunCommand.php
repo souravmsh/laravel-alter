@@ -6,6 +6,7 @@ use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
+use Souravmsh\LaravelAlter\Commands\Concerns\FormatsDatabaseErrors;
 use Souravmsh\LaravelAlter\Services\AlterRepository;
 use Souravmsh\LaravelAlter\Services\AlterRunner;
 use Souravmsh\LaravelAlter\Services\AlterStatementService;
@@ -13,10 +14,11 @@ use Throwable;
 
 class RunCommand extends Command
 {
-    use ConfirmableTrait;
+    use ConfirmableTrait, FormatsDatabaseErrors;
 
     protected $signature = 'alter
-        {--pretend : Show the SQL without running it}
+        {--file= : File name, with or without the timestamp (only pending statements in this file run)}
+        {--key= : Statement key, requires --file (only this pending statement runs)}
         {--force : Run in production without asking}';
 
     protected $description = 'Run the pending alters';
@@ -26,16 +28,15 @@ class RunCommand extends Command
         AlterRepository $repository,
         AlterRunner $runner,
     ): int {
-        if ($this->option('pretend')) {
-            foreach ($statementService->pending() as $item) {
-                $this->line($item['id']);
+        $fileOption = $this->option('file');
+        $keyOption = $this->option('key');
+        $file = ($fileOption === null || trim((string) $fileOption) === '') ? null : basename((string) $fileOption, '.php');
+        $key = ($keyOption === null || trim((string) $keyOption) === '') ? null : (string) $keyOption;
 
-                foreach ($runner->preview($item) as $query) {
-                    $this->line('  '.$query);
-                }
-            }
+        if ($key !== null && $file === null) {
+            $this->components->error('The --key option requires --file.');
 
-            return self::SUCCESS;
+            return self::FAILURE;
         }
 
         if (! $this->confirmToProceed()) {
@@ -55,9 +56,17 @@ class RunCommand extends Command
 
         try {
             $repository->ensure();
-            $pending = $statementService->pending();
+            $pending = $statementService->pending($file, $key);
 
             if ($pending === []) {
+                if ($file !== null) {
+                    $this->components->error($key !== null && $key !== '*'
+                        ? "No pending statement found for [{$file}::{$key}]. It may already have run. Check alter:status."
+                        : "No pending statements found in file [{$file}]. Check alter:status.");
+
+                    return self::FAILURE;
+                }
+
                 $this->components->info('Nothing to alter.');
 
                 return self::SUCCESS;
@@ -67,16 +76,29 @@ class RunCommand extends Command
             $batch = $repository->nextBatch();
 
             foreach ($pending as $item) {
+                $this->extendExecutionLock($lock, $lockTtl);
+
                 $this->components->task($item['id'], fn () => $runner->run($item, $batch));
             }
 
             return self::SUCCESS;
         } catch (Throwable $e) {
-            $this->components->error($e->getMessage());
+            $this->components->error($this->formatError($e));
 
             return self::FAILURE;
         } finally {
             $lock->release();
+        }
+    }
+
+    private function extendExecutionLock(object $lock, int $ttl): void
+    {
+        if (! method_exists($lock, 'extend')) {
+            return;
+        }
+
+        if ($lock->extend($ttl) === false) {
+            throw new \RuntimeException('Execution lock was lost during the run; re-run php artisan alter to resume.');
         }
     }
 }

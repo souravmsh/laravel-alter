@@ -53,17 +53,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Transaction Mode
+    | Global Transaction Switch
     |--------------------------------------------------------------------------
     |
-    | The default transaction behaviour when none is specified on a statement:
+    | The global transaction behaviour for every statement, combined with the
+    | per-statement transaction parameter (4th add() argument):
     |
-    |   null  - Auto-detect (starts a transaction at the first INSERT/UPDATE/DELETE)
-    |   true  - Always wrap each statement in a transaction
-    |   false - Never start a transaction
+    |   true  - Transactions enabled by default for data commands
+    |           (INSERT/REPLACE/UPDATE/DELETE). A statement may opt out
+    |           individually with transaction: false.
+    |   false - Transactions disabled application-wide. Even a statement
+    |           passing transaction: true will not start one.
+    |   null  - Auto-detect by command (same effect as true for data
+    |           commands; kept for backwards compatibility).
+    |
+    | Transactions are never started for schema changes or SELECTs,
+    | regardless of these settings.
     |
     */
 
-    'default_transaction' => null,
+    'default_transaction' => true,
 
 ];

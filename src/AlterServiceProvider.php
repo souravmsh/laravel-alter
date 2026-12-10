@@ -35,13 +35,13 @@ class AlterServiceProvider extends ServiceProvider
                 __DIR__.'/config/alter.php' => config_path('alter.php'),
             ], 'alter-config');
 
+
             $this->commands([
-                Commands\\RunCommand::class,
-                Commands\\MakeCommand::class,
-                Commands\\StatusCommand::class,
-                Commands\\SkipCommand::class,
-                Commands\\InstallCommand::class,
-                Commands\\HelpCommand::class,
+                Commands\RunCommand::class,
+                Commands\MakeCommand::class,
+                Commands\StatusCommand::class,
+                Commands\SkipCommand::class,
+                Commands\RollbackCommand::class,
             ]);
         }
     }

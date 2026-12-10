@@ -12,18 +12,41 @@ class AlterTypeDetector
      */
     public function detect(string $sql): string
     {
-        $pattern = '/^(?:\s|[(]|--[^\n]*\n|#[^\n]*\n|[/][*].*?[*][/])*(\w+)/s';
+        return $this->mapVerbToType($this->verb($sql));
+    }
+
+    /**
+     * The main verb of a SQL statement, lower-cased. For WITH statements the
+     * main verb after the CTE definitions is returned (e.g. INSERT in
+     * WITH t AS (...) INSERT ...), falling back to any data-modifying verb
+     * present, then SELECT.
+     */
+    public function verb(string $sql): string
+    {
+        $pattern = '~^(?:\s|[(]|--[^\n]*\n|#[^\n]*\n|[/][*].*?[*][/])*(\w+)~s';
 
         if (! preg_match($pattern, $sql, $match)) {
-            return 'MIX';
+            return '';
         }
 
         $verb = strtolower($match[1] ?? '');
 
-        return $this->mapVerbToType($verb);
+        if ($verb !== 'with') {
+            return $verb;
+        }
+
+        if (preg_match_all('/\)\s*(insert|update|delete|replace|select)\b/i', $sql, $matches) && $matches[1] !== []) {
+            return strtolower(end($matches[1]));
+        }
+
+        if (preg_match('/\b(insert|update|delete|replace)\b/i', $sql, $dml)) {
+            return strtolower($dml[1]);
+        }
+
+        return preg_match('/\bselect\b/i', $sql) ? 'select' : $verb;
     }
 
-    private function mapVerbToType(string $verb): string
+    public function mapVerbToType(string $verb): string
     {
         return match ($verb) {
             'insert', 'replace' => 'INSERT',

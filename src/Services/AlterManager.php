@@ -4,6 +4,8 @@ namespace Souravmsh\LaravelAlter\Services;
 
 use Closure;
 use InvalidArgumentException;
+use RuntimeException;
+use Throwable;
 
 class AlterManager
 {
@@ -13,17 +15,27 @@ class AlterManager
 
     public function path(): string
     {
-        return database_path(config('alter.directory', 'alters'));
+        $directory = (string) config('alter.directory', 'alters');
+
+        if (preg_match('#(^|[\\\\/])\.\.([\\\\/]|$)#', $directory) || preg_match('#^[a-zA-Z]:#', $directory)) {
+            throw new InvalidArgumentException("Invalid alter directory [{$directory}].");
+        }
+
+        return database_path($directory);
     }
 
     public function date(string $date): static
     {
+        if (trim($date) === '') {
+            throw new InvalidArgumentException('Alter date cannot be empty.');
+        }
+
         $this->date = $date;
 
         return $this;
     }
 
-    public function add(string $key, string|Closure $action, ?bool $transaction = null): static
+    public function add(string $key, string|Closure $action, string|Closure|null $rollback = null, ?bool $transaction = null): static
     {
         $id = $this->file.'::'.$key;
 
@@ -31,8 +43,12 @@ class AlterManager
             throw new InvalidArgumentException("Duplicate key [$key] in {$this->file}.");
         }
 
-        if ($key === '*' || strlen($id) > 255) {
+        if (trim($key) === '' || $key === '*' || strlen($id) > 255) {
             throw new InvalidArgumentException("Invalid or too long key [$key] in {$this->file}.");
+        }
+
+        if (is_string($rollback) && trim($rollback) === '') {
+            $rollback = null;
         }
 
         $this->items[$id] = [
@@ -41,6 +57,7 @@ class AlterManager
             'key' => $key,
             'date' => $this->date,
             'action' => $action,
+            'rollback' => $rollback,
             'transaction' => $transaction,
         ];
 
@@ -57,7 +74,12 @@ class AlterManager
         foreach ($files as $path) {
             $this->file = basename($path, '.php');
             $this->date = '';
-            require $path;
+
+            try {
+                require $path;
+            } catch (Throwable $e) {
+                throw new RuntimeException("Failed to load alter file [{$path}]: {$e->getMessage()}", 0, $e);
+            }
         }
 
         return array_values($this->items);

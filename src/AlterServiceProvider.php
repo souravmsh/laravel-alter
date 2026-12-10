@@ -28,11 +28,11 @@ class AlterServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->mergeConfigFrom(__DIR__.'/config/alter.php', 'alter');
+        $this->mergeConfigFrom(__DIR__.'/../config/alter.php', 'alter');
 
         if ($this->app->runningInConsole()) {
             $this->publishes([
-                __DIR__.'/config/alter.php' => config_path('alter.php'),
+                __DIR__.'/../config/alter.php' => config_path('alter.php'),
             ], 'alter-config');
 
 

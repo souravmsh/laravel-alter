@@ -243,7 +243,7 @@ Publish the config file to customise table name, directory, lock settings, and m
 ```bash
 php artisan vendor:publish --tag="alter-config"
 ```
-The config file lives at `src/config/alter.php` and is publishable to your app's `config/alter.php`.
+The config file lives at `config/alter.php` in the package root and is publishable to your app's `config/alter.php`.
 | Option | Description | Default |
 |--------|-------------|---------|
 | `table` | Name of the alters tracking table | `alters` |
@@ -280,18 +280,18 @@ For raw SQL strings, the type is parsed before execution (the main verb is used 
 Completed statements get a row, and `alter:skip` adds a `SKIPPED` row without running the statement. A failed statement is not recorded, so the next run retries it. Errors appear in the console, and edits to a completed statement's forward action are not detected (a `rollback:` parameter edited later *is* read fresh at rollback time).
 
 ## Package source
-All source code lives under `src/`:
+Source code lives under `src/`; the publishable config lives in `config/` at the package root:
 ```text
 laravel-alter/
 ├── composer.json
 ├── LICENSE
 ├── README.md
+├── config/
+│   └── alter.php                 (publishable configuration)
 ├── tests/
 │   └── smoke.php                 (standalone logic checks: php tests/smoke.php)
 └── src/
     ├── AlterServiceProvider.php  (registers config, services, commands)
-    ├── config/
-    │   └── alter.php             (publishable configuration)
     ├── Facades/
     │   └── Alter.php
     ├── Services/

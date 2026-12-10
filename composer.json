@@ -9,6 +9,15 @@
     "illuminate/database": "^11.0|^12.0|^13.0",
     "illuminate/support": "^11.0|^12.0|^13.0"
   },
-  "autoload": { "psr-4": { "Souravmsh\\\\LaravelAlter\\\\": "src/" } },
+  "autoload": { "psr-4": { "Souravmsh\\LaravelAlter\\": "src/" } },
+  "autoload-dev": { "psr-4": { "Souravmsh\\LaravelAlter\\Tests\\": "tests/" } },
+  "require-dev": {
+    "orchestra/testbench": "^10.0",
+    "phpunit/phpunit": "^11.5"
+  },
+  "scripts": {
+    "test": "phpunit --testsuite=Unit",
+    "test-smoke": "php tests/smoke.php"
+  },
   "extra": { "laravel": { "providers": ["Souravmsh\\\\LaravelAlter\\\\AlterServiceProvider"] } }
 }

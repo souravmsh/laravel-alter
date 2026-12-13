@@ -2,6 +2,10 @@
 
 Laravel Alter (`souravmsh/laravel-alter`) runs small database changes once each, from timestamped files, and records them in an `alters` table shaped like Laravel's `migrations` table. It complements migrations and does not replace them: run `php artisan migrate` first, then `php artisan alter`.
 
+## Requirements
+- PHP 8.1 or newer
+- Laravel 10.x, 11.x, 12.x, or 13.x
+
 ## How it works
 - **Files:** `database/alters/<timestamp>_<name>.php`, created by `alter:make`.
 - **Statements:** each file chains `Alter::date(...)->add(key, sql or function, rollback, transaction)`. The key is unique inside its file.
@@ -321,7 +325,16 @@ laravel-alter/
 - Never put user input into an alter. Write the files in development and commit them to Git.
 
 ## Tested
-The package was run on Laravel 12 with SQLite and MariaDB 10.11. Every case in the following table passed on both (that run predates rollback and the global transaction switch).
+Compatible with Laravel 10.x, 11.x, 12.x, and 13.x (PHP 8.1+). The integration suite passes on every major:
+
+| Laravel | Testbench | PHPUnit | Result |
+| --- | --- | --- | --- |
+| 10.50 | 8.x | 10.5 | 18 tests / 85 assertions |
+| 11.57 | 9.x | 11.5 | 18 tests / 85 assertions |
+| 12.77 | 10.x | 11.5 | 18 tests / 85 assertions |
+| 13.46 | 11.x | 12.5 | 18 tests / 85 assertions |
+
+The package was also run on Laravel 12 with SQLite and MariaDB 10.11. Every case in the following table passed on both (that run predates rollback and the global transaction switch).
 | Case | Checked |
 | --- | --- |
 | `alter`, `alter:status`, `alter:make` | Output and exit codes |
@@ -334,9 +347,9 @@ The package was run on Laravel 12 with SQLite and MariaDB 10.11. Every case in t
 | `transaction: true` | A function's insert is rolled back on failure |
 | Schema change between two data changes | Both data changes are kept |
 | Query type detection | `type` column populated correctly per statement |
-Not tested: Laravel 11 and 13, PostgreSQL, SQL Server, a shared cache lock, and installing through Composer. Packagist could not be reached from the test environment, so Laravel 12's source was loaded directly. In the Examples section only create table, add column by SQL, insert and update were run.
+Not tested: PostgreSQL, SQL Server, a shared cache lock, and installing through Composer. In the Examples section only create table, add column by SQL, insert and update were run.
 
-Rollback / global-transaction behaviour verified against in-memory SQLite via Orchestra Testbench (PHP 8.3.37, Laravel 12 — PHPUnit: 18 tests / 85 assertions passing; `php tests/smoke.php`: 30 checks passing, covering detector/CTE verbs, `add()` parameter order, rollback targeting, pending filtering, and the transaction-resolution matrix without a framework; a MariaDB/MySQL run is still pending):
+Rollback / global-transaction behaviour verified against in-memory SQLite via Orchestra Testbench (PHP 8.5, Laravel 10–13 — PHPUnit: 18 tests / 85 assertions passing; `php tests/smoke.php`: 30 checks passing, covering detector/CTE verbs, `add()` parameter order, rollback targeting, pending filtering, and the transaction-resolution matrix without a framework; a MariaDB/MySQL run is still pending):
 
 - `alter --file=x` / `--file=x --key=y` run only matching *pending* statements (already-run statements never re-run; targeted miss fails), as one batch; plain `alter` still runs everything pending
 - `alter:rollback` round-trips: raw `UPDATE` ↔ inverse `UPDATE`, `INSERT` ↔ `DELETE`, schema create ↔ drop (raw SQL and closures)

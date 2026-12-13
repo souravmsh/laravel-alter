@@ -1,0 +1,75 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.1'
+            laravel: '10.x'
+            testbench: '^8.0'
+            phpunit: '^10.1'
+          - php: '8.3'
+            laravel: '10.x'
+            testbench: '^8.0'
+            phpunit: '^10.1'
+          - php: '8.2'
+            laravel: '11.x'
+            testbench: '^9.0'
+            phpunit: '^11.5'
+          - php: '8.4'
+            laravel: '11.x'
+            testbench: '^9.0'
+            phpunit: '^11.5'
+          - php: '8.2'
+            laravel: '12.x'
+            testbench: '^10.0'
+            phpunit: '^11.5'
+          - php: '8.4'
+            laravel: '12.x'
+            testbench: '^10.0'
+            phpunit: '^11.5'
+          - php: '8.3'
+            laravel: '13.x'
+            testbench: '^11.0'
+            phpunit: '^12.0'
+          - php: '8.4'
+            laravel: '13.x'
+            testbench: '^11.0'
+            phpunit: '^12.0'
+
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pdo_sqlite, sqlite3
+          coverage: none
+
+      - name: Install dependencies
+        run: >
+          composer update --no-interaction --prefer-dist --no-progress --no-blocking
+          --with "orchestra/testbench:${{ matrix.testbench }}"
+          --with "phpunit/phpunit:${{ matrix.phpunit }}"
+
+      - name: Show resolved versions
+        run: composer show | grep -E '^(laravel/framework|orchestra/testbench|phpunit/phpunit) '
+
+      - name: Run tests
+        run: composer test
+
+      - name: Run smoke tests
+        run: composer test-smoke

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Laravel Alter — Small database changes, run once each</title>
-<meta name="description" content="Laravel Alter runs small, one-off database changes once each from timestamped files, tracked per statement — with targeted runs, skip, and per-statement rollback.">
+<meta name="description" content="Laravel Alter runs small, one-off database changes once each from timestamped files, tracked per statement and per date — with targeted runs, skip, date-scoped commands, and per-statement rollback.">
 <style>
   :root{
     --bg:#0b1120; --bg2:#0f1a30; --card:#111c33; --card2:#16233f;
@@ -111,23 +111,25 @@
     <a href="#features">Features</a>
     <a href="#how">How it works</a>
     <a href="#commands">Commands</a>
+    <a href="#dates">Dates</a>
     <a href="#rollback">Rollback</a>
     <a href="#transactions">Transactions</a>
+    <a href="#samples">Samples</a>
   </div>
   <a class="btn btn-ghost" href="https://github.com/souravmsh/laravel-alter" target="_blank" rel="noopener">GitHub</a>
 </div></nav>
 
 <header class="hero"><div class="wrap">
   <h1>Small database changes.<br><span class="grad">Run once each. Tracked per statement.</span></h1>
-  <p class="lead">Laravel Alter records one-off schema and data tweaks in timestamped files, executes each statement exactly once, and can undo any statement that carries its own rollback — no more editing already-run migrations.</p>
+  <p class="lead">Laravel Alter records one-off schema and data tweaks in timestamped files, executes each statement exactly once, scopes any command by date, and can undo any statement that carries its own rollback — no more editing already-run migrations.</p>
   <div class="cta">
     <a class="btn btn-primary" href="#install">Get started</a>
     <a class="btn btn-ghost" href="https://github.com/souravmsh/laravel-alter" target="_blank" rel="noopener">View source</a>
   </div>
   <div class="badges">
-    <span class="badge">PHP <b>^8.2</b></span>
-    <span class="badge">Laravel <b>^11 / ^12 / ^13</b></span>
-    <span class="badge">Tested on <b>Laravel 12 · SQLite</b></span>
+    <span class="badge">PHP <b>^8.1</b></span>
+    <span class="badge">Laravel <b>^10 / ^11 / ^12 / ^13</b></span>
+    <span class="badge">Tested on <b>SQLite</b> (MariaDB run pending)</span>
     <span class="badge">License <b>MIT</b></span>
   </div>
 
@@ -153,11 +155,12 @@ Alter::<span class="f">date</span>(<span class="s">'2026-12-09'</span>)
   <p class="sub">Migrations track whole files. Alter tracks individual statements — built for the small, one-off changes that happen after deployment.</p>
   <div class="grid">
     <div class="card"><div class="ico">🎯</div><h3>Per-statement tracking</h3><p>Every statement is recorded by <b>file + key</b> in an <code>alters</code> table. Append new statements to an old file and only the new ones run — no editing already-run history.</p></div>
-    <div class="card"><div class="ico">⏪</div><h3>Optional rollback</h3><p>Give any statement an inverse as its 3rd parameter and <code>alter:rollback</code> can undo it precisely — batched, stepped, by file, or by key.</p></div>
-    <div class="card"><div class="ico">🚀</div><h3>Targeted runs</h3><p>Run everything pending, one file, or a single statement with <code>--file</code>/<code>--key</code>. Already-run statements are never re-executed.</p></div>
+    <div class="card"><div class="ico">⏪</div><h3>Optional rollback</h3><p>Give any statement an inverse as its 3rd parameter and <code>alter:rollback</code> can undo it precisely — batched, stepped, by date, by file, or by key.</p></div>
+    <div class="card"><div class="ico">🚀</div><h3>Targeted runs</h3><p>Run everything pending, one file, one date, or a single statement with <code>--file</code>/<code>--key</code>/<code>--date</code>. Already-run statements are never re-executed.</p></div>
+    <div class="card"><div class="ico">🗓️</div><h3>Date-scoped everything</h3><p>Every statement's <code>Alter::date(...)</code> is stored in the tracking table. Preview, run, skip, or roll back a whole day's changes with <code>--date=YYYY-MM-DD</code> — across files, in one command.</p></div>
     <div class="card"><div class="ico">⏭️</div><h3>Skip unblocks you</h3><p>A broken statement no longer blocks everything behind it. Mark it skipped in one command and move on.</p></div>
     <div class="card"><div class="ico">🔒</div><h3>Transactions, global + per-statement</h3><p>A global switch in <code>config/alter.php</code> with per-statement <code>true</code>/<code>false</code> overrides — and automatic verb detection so schema changes never start a transaction.</p></div>
-    <div class="card"><div class="ico">🩺</div><h3>Visible state</h3><p><code>alter:status</code> shows pending, done, and skipped statements with rollback availability — plus orphaned rows whose file was deleted.</p></div>
+    <div class="card"><div class="ico">🩺</div><h3>Visible state</h3><p><code>alter:status</code> shows pending, done, and skipped statements (with their dates and rollback availability, optionally filtered by <code>--date</code>) — plus orphaned rows whose file was deleted.</p></div>
     <div class="card"><div class="ico">🛡️</div><h3>Safe by default</h3><p>Production confirmation, a shared run lock (run / rollback / skip can't race), shape-validated tracking table, and SQLSTATE-aware error hints.</p></div>
     <div class="card"><div class="ico">🧩</div><h3>SQL or functions</h3><p>Raw SQL strings, Schema builder, query builder, Eloquent — per statement, your choice. Multiple dates and keys per file.</p></div>
   </div>
@@ -171,7 +174,7 @@ Alter::<span class="f">date</span>(<span class="s">'2026-12-09'</span>)
     <div class="arrow">→</div>
     <div class="step"><b>2 · Run</b><span><code>alter</code> executes pending statements in file order, top to bottom</span></div>
     <div class="arrow">→</div>
-    <div class="step"><b>3 · Record</b><span>Each success inserts a row into <code>alters</code> (file, key, type, batch)</span></div>
+    <div class="step"><b>3 · Record</b><span>Each success inserts a row into <code>alters</code> (file, key, type, batch, date)</span></div>
     <div class="arrow">→</div>
     <div class="step"><b>4 · Undo if needed</b><span><code>alter:rollback</code> runs the inverse and removes the row</span></div>
   </div>
@@ -185,8 +188,8 @@ Alter::<span class="f">date</span>(<span class="s">'2026-12-09'</span>)
     <div class="panel">
       <h3>Set up</h3>
       <div class="codewin" style="box-shadow:none;margin:0">
-        <div class="bar">Terminal<button class="copybtn" data-copy="install" type="button">Copy</button></div>
-        <pre id="install"><span class="c"># until published, use a Composer path repository</span>
+        <div class="bar">Terminal<button class="copybtn" data-copy="installcmd" type="button">Copy</button></div>
+        <pre id="installcmd"><span class="c"># until published, use a Composer path repository</span>
 composer config repositories.alter path ../laravel-alter
 composer require souravmsh/laravel-alter:@dev
 
@@ -220,18 +223,59 @@ php artisan alter                     <span class="c"># first run creates the al
     <tr><td><span class="cmd">alter</span></td><td>Run all pending statements as one batch</td></tr>
     <tr><td><span class="cmd">alter --file=x --key=y</span></td><td>Run one specific pending statement (already-run statements never re-run)</td></tr>
     <tr><td><span class="cmd">alter --file=x</span></td><td>Run only the pending statements in one file</td></tr>
+    <tr><td><span class="cmd">alter --date=YYYY-MM-DD</span></td><td>Run only the pending statements with that date (combinable with <code>--file</code>/<code>--key</code>)</td></tr>
     <tr><td><span class="cmd">alter:make name</span></td><td>Create a timestamped alter file</td></tr>
     <tr><td><span class="cmd">alter:status</span></td><td>Pending / done / skipped statements, rollback availability, orphaned rows</td></tr>
+    <tr><td><span class="cmd">alter:status --date=YYYY-MM-DD</span></td><td>Show only that date's statements — preview before you run, skip, or roll back</td></tr>
     <tr><td><span class="cmd">alter:skip --file=x --key=y</span></td><td>Mark one statement done without running it</td></tr>
     <tr><td><span class="cmd">alter:skip --file=x</span></td><td>Mark every pending statement in the file done</td></tr>
+    <tr><td><span class="cmd">alter:skip --date=YYYY-MM-DD</span></td><td>Mark every pending statement of that date done, across files</td></tr>
     <tr><td><span class="cmd">alter:rollback</span></td><td>Roll back the last batch, newest first — only statements with a rollback run their inverse, others are skipped &amp; reported</td></tr>
     <tr><td><span class="cmd">alter:rollback --step=2</span></td><td>Roll back the last 2 batches</td></tr>
+    <tr><td><span class="cmd">alter:rollback --date=YYYY-MM-DD</span></td><td>Roll back that date's executed statements, newest first (cannot combine with <code>--step</code>)</td></tr>
     <tr><td><span class="cmd">alter:rollback --file=x --key=y</span></td><td>Roll back one statement (or a whole file with <code>--file=x</code>)</td></tr>
   </table></div>
-  <p class="sub" style="margin-top:22px;margin-bottom:0"><code>alter</code> and <code>alter:skip</code> accept <code>--force</code>; <code>alter:rollback</code> deliberately has no bypass — production always confirms.</p>
+  <p class="sub" style="margin-top:22px;margin-bottom:0"><code>alter</code> and <code>alter:skip</code> accept <code>--force</code>; <code>alter:rollback</code> deliberately has no bypass — production always confirms. <code>alter:skip</code> requires <code>--file</code> or <code>--date</code>; <code>--key</code> always requires <code>--file</code>.</p>
 </div></section>
 
-<section id="rollback"><div class="wrap">
+<section id="dates"><div class="wrap">
+  <h2>One date, one command</h2>
+  <p class="sub">Each statement carries an <code>Alter::date(...)</code> and the tracking table stores it — so a day's tweaks, spread over any files, become a single scope for preview, run, skip, and rollback.</p>
+  <div class="twocol">
+    <div class="panel">
+      <h3>Scope any command by date</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">Terminal<button class="copybtn" data-copy="datecli" type="button">Copy</button></div>
+        <pre id="datecli"><span class="c"># what's in 2 July 2026?</span>
+php artisan alter:status --date=2026-07-02
+
+<span class="c"># run only that date</span>
+php artisan alter --date=2026-07-02
+
+<span class="c"># don't run 26 July at all</span>
+php artisan alter:skip --date=2026-07-26
+
+<span class="c"># undo a whole day (not combinable with --step)</span>
+php artisan alter:rollback --date=2026-12-09
+
+<span class="c"># narrow further: date + file + key</span>
+php artisan alter --date=2026-12-09 --file=x --key=y</pre>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>How dates are stored</h3>
+      <ul>
+        <li>Every executed or skipped statement stores its date in the <code>alters.date</code> column (nullable, indexed) alongside file, key, type, and batch.</li>
+        <li>Dates are normalized to <code>Y-m-d</code> — <code>2026/12/09</code>, <code>2026_12_09</code>, and datetime suffixes all match the same day; invalid dates are rejected before anything runs.</li>
+        <li>For statements that already ran, the <b>stored</b> date wins over a later edit to <code>Alter::date(...)</code> in the file. Pending statements use the file's date.</li>
+        <li>Upgrading? Keep your <code>alters</code> table. Legacy tables gain the <code>date</code> column automatically on the next <code>alter</code>/<code>alter:skip</code>, and old rows are backfilled from their files. <code>alter:status</code> and rollback work even before that first write.</li>
+        <li>Orphaned rows (file deleted) are matched by stored date, so another day's orphan never blocks your rollback.</li>
+      </ul>
+    </div>
+  </div>
+</div></section>
+
+<section class="alt" id="rollback"><div class="wrap">
   <h2>Rollback, per statement</h2>
   <p class="sub">The 3rd <code>add()</code> parameter is the inverse operation. Only statements that define one can be rolled back — the rest are reported and left untouched.</p>
   <div class="twocol">
@@ -256,12 +300,13 @@ php artisan alter                     <span class="c"># first run creates the al
         <li>Skipped statements never ran, so they're never rollback targets.</li>
         <li>FK-blocked inverses fail safely with a child-first hint; foreign-key checks are never disabled for you.</li>
         <li>Adding a <code>rollback:</code> later works — it's read fresh from the file at rollback time.</li>
+        <li>Scope by date too: <code>--date=YYYY-MM-DD</code> rolls back that day's statements across batches and files (never combined with <code>--step</code>).</li>
       </ul>
     </div>
   </div>
 </div></section>
 
-<section class="alt" id="transactions"><div class="wrap">
+<section id="transactions"><div class="wrap">
   <h2>Transactions that know the command</h2>
   <p class="sub">Detection checks each query just before it runs — data commands get transactions, schema changes and selects are ignored in auto mode.</p>
   <div class="twocol">
@@ -286,12 +331,103 @@ php artisan alter                     <span class="c"># first run creates the al
   </div>
   <div style="margin-top:44px">
     <div class="stats">
-      <div class="stat"><b>18</b><span>feature tests passing</span></div>
-      <div class="stat"><b>85</b><span>assertions (SQLite)</span></div>
-      <div class="stat"><b>30</b><span>smoke checks passing</span></div>
+      <div class="stat"><b>26</b><span>feature tests passing</span></div>
+      <div class="stat"><b>160</b><span>assertions (SQLite)</span></div>
+      <div class="stat"><b>49</b><span>smoke checks passing</span></div>
       <div class="stat"><b>5</b><span>commands, that's it</span></div>
     </div>
-    <p class="sub" style="margin-top:20px;margin-bottom:0">PHP ^8.2 · Laravel ^11/^12/^13 · verified on Laravel 12 + SQLite (MariaDB run pending)</p>
+    <p class="sub" style="margin-top:20px;margin-bottom:0">PHP ^8.1+ · Laravel ^10/^11/^12/^13 · date features verified on Laravel 10 + SQLite (MariaDB run pending)</p>
+  </div>
+</div></section>
+
+<section class="alt" id="samples"><div class="wrap">
+  <h2>Samples</h2>
+  <p class="sub">Real shapes of alter files: plain SQL grouped by date, Schema builder with rollbacks, data updates with transaction control — and the CLI workflow that drives them.</p>
+
+  <div class="twocol">
+    <div class="panel">
+      <h3>Plain SQL, many dates in one file</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">2026_july_december_changes.php<button class="copybtn" data-copy="sample-plain" type="button">Copy</button></div>
+        <pre id="sample-plain">Alter::<span class="f">date</span>(<span class="s">'2026-07-01'</span>)
+    -&gt;<span class="f">add</span>(<span class="s">'documents-path-prefix-storage'</span>, <span class="s">"UPDATE documents SET path = CONCAT('storage/', path) WHERE path NOT LIKE 'storage/%'"</span>);
+
+Alter::<span class="f">date</span>(<span class="s">'2026-07-02'</span>)
+    -&gt;<span class="f">add</span>(<span class="s">'alter-users-drop-nid-dob-add-photo-address'</span>, <span class="s">"ALTER TABLE `users` DROP COLUMN `nid`, DROP COLUMN `date_of_birth`, ADD COLUMN `photo` VARCHAR(255) NULL DEFAULT NULL AFTER `mobile`, ADD COLUMN `address` VARCHAR(255) NULL DEFAULT NULL AFTER `photo`"</span>)
+    -&gt;<span class="f">add</span>(<span class="s">'users-bo-cdbl-approval-file-prefix-storage'</span>, <span class="s">"UPDATE users SET bo_cdbl_approval_file = CONCAT('storage/', bo_cdbl_approval_file) WHERE bo_cdbl_approval_file NOT LIKE 'storage/%'"</span>);
+
+Alter::<span class="f">date</span>(<span class="s">'2026-12-08'</span>)
+    -&gt;<span class="f">add</span>(<span class="s">'alter-bo-account-holder-add-link-boid'</span>, <span class="s">"ALTER TABLE `bo_account_holder` ADD COLUMN `link_boid` VARCHAR(16) NULL DEFAULT NULL AFTER `type`"</span>);</pre>
+      </div>
+      <p style="margin-top:14px">No rollback parameter — these are one-way by design (undo them with a new corrective alter). Run one day at a time with <code>alter --date=2026-07-02</code>.</p>
+    </div>
+
+    <div class="panel">
+      <h3>Schema builder + rollback for each step</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">2026_12_10_101500_tags_setup.php<button class="copybtn" data-copy="sample-schema" type="button">Copy</button></div>
+        <pre id="sample-schema">Alter::<span class="f">date</span>(<span class="s">'2026-12-10'</span>)
+    -&gt;<span class="f">add</span>(<span class="s">'create-table-tags'</span>,
+        <span class="k">fn</span> () =&gt; Schema::<span class="f">create</span>(<span class="s">'tags'</span>, <span class="k">function</span> ($t) {
+            $t-&gt;<span class="f">id</span>(); $t-&gt;<span class="f">string</span>(<span class="s">'name'</span>)-&gt;<span class="f">unique</span>(); $t-&gt;<span class="f">timestamps</span>();
+        }),
+        <span class="k">fn</span> () =&gt; Schema::<span class="f">dropIfExists</span>(<span class="s">'tags'</span>))
+    -&gt;<span class="f">add</span>(<span class="s">'insert-default-tags'</span>,
+        <span class="k">fn</span> () =&gt; DB::<span class="f">table</span>(<span class="s">'tags'</span>)-&gt;<span class="f">insert</span>([[<span class="s">'name'</span> =&gt; <span class="s">'news'</span>], [<span class="s">'name'</span> =&gt; <span class="s">'sale'</span>]]),
+        <span class="s">"DELETE FROM tags WHERE name IN ('news', 'sale')"</span>)
+    -&gt;<span class="f">add</span>(<span class="s">'add-users-phone'</span>,
+        <span class="k">fn</span> () =&gt; Schema::<span class="f">table</span>(<span class="s">'users'</span>, <span class="k">fn</span> ($t) =&gt; $t-&gt;<span class="f">string</span>(<span class="s">'phone'</span>, 20)-&gt;<span class="f">nullable</span>()),
+        <span class="k">fn</span> () =&gt; Schema::<span class="f">table</span>(<span class="s">'users'</span>, <span class="k">fn</span> ($t) =&gt; $t-&gt;<span class="f">dropColumn</span>(<span class="s">'phone'</span>)));</pre>
+      </div>
+      <p style="margin-top:14px">Forward and inverse side by side — <code>alter:rollback --date=2026-12-10</code> undoes the whole set, newest first.</p>
+    </div>
+  </div>
+
+  <div class="twocol" style="margin-top:22px">
+    <div class="panel">
+      <h3>Data updates: chunked, forced, and bound</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">2026_12_11_093000_data_fixes.php<button class="copybtn" data-copy="sample-data" type="button">Copy</button></div>
+        <pre id="sample-data">Alter::<span class="f">date</span>(<span class="s">'2026-12-11'</span>)
+    <span class="c">// large table: chunk it, and don't hold locks — transaction: false</span>
+    -&gt;<span class="f">add</span>(<span class="s">'lowercase-user-emails'</span>,
+        <span class="k">fn</span> () =&gt; DB::<span class="f">table</span>(<span class="s">'users'</span>)-&gt;<span class="f">chunkById</span>(500,
+            <span class="k">fn</span> ($users) =&gt; $users-&gt;<span class="f">each</span>(<span class="k">fn</span> ($u) =&gt; $u-&gt;<span class="f">update</span>([<span class="s">'email'</span> =&gt; <span class="f">strtolower</span>($u-&gt;email)]))),
+        transaction: <span class="k">false</span>)
+    <span class="c">// small update: force-wrap the whole statement</span>
+    -&gt;<span class="f">add</span>(<span class="s">'backfill-user-status'</span>,
+        <span class="s">"UPDATE users SET status = 'active' WHERE status IS NULL"</span>,
+        <span class="s">"UPDATE users SET status = NULL WHERE status = 'active'"</span>, transaction: <span class="k">true</span>)
+    <span class="c">// bound parameters inside a function</span>
+    -&gt;<span class="f">add</span>(<span class="s">'insert-sale-tag'</span>,
+        <span class="k">fn</span> () =&gt; DB::<span class="f">insert</span>(<span class="s">'INSERT INTO tags (name) VALUES (?)'</span>, [<span class="s">'sale'</span>]),
+        <span class="s">"DELETE FROM tags WHERE name = 'sale'"</span>);</pre>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>Date workflow, start to finish</h3>
+      <div class="codewin" style="box-shadow:none;margin:0">
+        <div class="bar">Terminal<button class="copybtn" data-copy="sample-workflow" type="button">Copy</button></div>
+        <pre id="sample-workflow"><span class="c"># 1. preview one date — runs nothing, creates nothing</span>
+php artisan alter:status --date=2026-07-02
+
+<span class="c"># 2. run just that date</span>
+php artisan alter --date=2026-07-02
+
+<span class="c"># 3. a broken/urgent day blocking you? skip it, move on</span>
+php artisan alter:skip --date=2026-07-26
+php artisan alter
+
+<span class="c"># 4. later, undo a whole day (needs rollbacks defined)</span>
+php artisan alter:rollback --date=2026-12-10
+
+<span class="c"># …or undo by batch steps / single statement</span>
+php artisan alter:rollback --step=2
+php artisan alter:rollback --file=x --key=insert-tag</pre>
+      </div>
+      <p style="margin-top:14px">Dates can be combined with <code>--file</code>/<code>--key</code> everywhere they make sense — except rollback, where <code>--date</code> and <code>--step</code> are alternatives, never together.</p>
+    </div>
   </div>
 </div></section>
 

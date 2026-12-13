@@ -110,6 +110,11 @@
   .twocol>*,.grid>*,.panel,.codewin{min-width:0}
   .codewin pre{max-width:100%}
   .codewin .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  /* code samples: soft-wrap long lines instead of horizontal scrolling */
+  .codewin pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  /* samples: one full-width sample per row, so code gets the whole panel width */
+  #samples .twocol{grid-template-columns:1fr}
+  #samples .codewin{max-width:none}
 
   @media(max-width:760px){
     /* nav: brand + GitHub on row 1, links scroll horizontally on row 2 */
@@ -492,7 +497,7 @@ document.querySelectorAll('[data-copy]').forEach(function (btn) {
   btn.addEventListener('click', function () {
     var el = document.getElementById(btn.getAttribute('data-copy'));
     if (!el) return;
-    var text = el.innerText;
+    var text = el.textContent.replace(/^\n+|\n+$/g, '');
     function done() { btn.textContent = 'Copied ✓'; setTimeout(function(){ btn.textContent = 'Copy'; }, 1600); }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });

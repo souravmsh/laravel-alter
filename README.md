@@ -41,10 +41,9 @@ Alter::date('2026-12-09')
 The simple 2-parameter form `->add('key', 'SQL')` is all most statements need; add the 3rd/4th parameters only where rollback or transaction behaviour must differ.
 
 ## Installation and usage
-The package name is `souravmsh/laravel-alter`, with the namespace `Souravmsh\LaravelAlter`. Until it is published, add it to your app as a Composer path repository.
+The package name is `souravmsh/laravel-alter`, with the namespace `Souravmsh\LaravelAlter`.
 ```bash
-composer config repositories.alter path ../laravel-alter
-composer require souravmsh/laravel-alter:@dev
+composer require souravmsh/laravel-alter
 php artisan alter:make user_changes
 ```
 This creates a file such as `database/alters/2026_12_08_233800_user_changes.php`:

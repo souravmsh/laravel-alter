@@ -34,7 +34,7 @@
   .btn-primary:hover{text-decoration:none;opacity:.92}
   .btn-ghost{border-color:var(--border);color:var(--text);background:transparent}
   .btn-ghost:hover{text-decoration:none;border-color:var(--accent2)}
-  @media(max-width:760px){nav .links{display:none}}
+  /* responsive nav rules are in the Responsive block below */
 
   /* Hero */
   .hero{background:radial-gradient(900px 480px at 20% -10%,#2a1a3a 0%,transparent 60%),radial-gradient(900px 520px at 90% -10%,#12305c 0%,transparent 60%),linear-gradient(180deg,var(--bg2),var(--bg));padding:84px 0 64px;text-align:center}
@@ -61,7 +61,7 @@
   h2{font-size:1.85rem;letter-spacing:-.01em;margin-bottom:10px;text-align:center}
   .sub{color:var(--muted);text-align:center;max-width:640px;margin:0 auto 42px}
 
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:18px}
   .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:24px}
   .card:hover{border-color:#33508a}
   .card .ico{font-size:1.5rem;margin-bottom:12px}
@@ -101,6 +101,55 @@
   footer{border-top:1px solid var(--border);padding:44px 0;color:var(--muted);font-size:.92rem}
   footer .wrap{display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between}
   .kbd-hint{font-size:.85rem;color:var(--muted)}
+
+  /* ---------- Responsive ---------- */
+  html{-webkit-text-size-adjust:100%}
+  img,pre,table{max-width:100%}
+  code{overflow-wrap:anywhere}
+  /* prevent grid blowout: long code lines must scroll inside <pre>, not widen the page */
+  .twocol>*,.grid>*,.panel,.codewin{min-width:0}
+  .codewin pre{max-width:100%}
+  .codewin .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+
+  @media(max-width:760px){
+    /* nav: brand + GitHub on row 1, links scroll horizontally on row 2 */
+    nav .wrap{height:auto;min-height:60px;flex-wrap:wrap;row-gap:6px;padding-top:10px;padding-bottom:8px}
+    nav .btn{margin-left:auto}
+    nav .links{display:flex;order:3;flex-basis:100%;margin-left:0;gap:20px;overflow-x:auto;white-space:nowrap;padding:4px 2px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    nav .links::-webkit-scrollbar{display:none}
+    nav .links a{padding:6px 2px}
+    .hero{padding:56px 0 44px}
+    section{padding:52px 0}
+    h2{font-size:1.6rem}
+    .panel{padding:22px 20px}
+    .codewin .bar{flex-wrap:wrap;row-gap:6px}
+    .copybtn{padding:7px 12px;min-height:36px}
+  }
+
+  @media(max-width:640px){
+    .wrap{padding:0 16px}
+    .badge{font-size:.78rem;padding:5px 11px}
+    .hero .cta .btn{flex:1 1 170px;justify-content:center}
+    .codewin pre{padding:16px;font-size:.82rem}
+    table{font-size:.9rem}
+    th,td{padding:11px 14px}
+    td:first-child{white-space:normal}
+    .cmd{overflow-wrap:anywhere}
+    footer .wrap{flex-direction:column;align-items:flex-start}
+  }
+
+  @media(max-width:560px){
+    .grid{grid-template-columns:1fr}
+    .stat{flex:1 1 140px;min-width:0;padding:18px 14px}
+    .stat b{font-size:1.5rem}
+  }
+
+  @media(max-width:380px){
+    .brand{font-size:1rem}
+    nav .btn-ghost{padding:7px 13px;font-size:.88rem}
+    .hero h1{font-size:2rem}
+    .step{max-width:100%;width:100%}
+  }
 </style>
 </head>
 <body>
@@ -136,7 +185,7 @@
   <div class="codewin">
     <div class="bar">
       <span class="tdots"><span style="background:#ff5f57"></span><span style="background:#febc2e"></span><span style="background:#28c840"></span></span>
-      database/alters/2026_12_08_233800_user_changes.php
+      <span class="fname">database/alters/2026_12_08_233800_user_changes.php</span>
       <button class="copybtn" data-copy="sample" type="button">Copy</button>
     </div>
     <pre id="sample"><span class="c">&lt;?php</span>
@@ -189,9 +238,7 @@ Alter::<span class="f">date</span>(<span class="s">'2026-12-09'</span>)
       <h3>Set up</h3>
       <div class="codewin" style="box-shadow:none;margin:0">
         <div class="bar">Terminal<button class="copybtn" data-copy="installcmd" type="button">Copy</button></div>
-        <pre id="installcmd"><span class="c"># until published, use a Composer path repository</span>
-composer config repositories.alter path ../laravel-alter
-composer require souravmsh/laravel-alter:@dev
+        <pre id="installcmd">composer require souravmsh/laravel-alter
 
 php artisan alter:make user_changes   <span class="c"># creates database/alters/…</span>
 php artisan alter                     <span class="c"># first run creates the alters table</span></pre>
@@ -348,7 +395,7 @@ php artisan alter --date=2026-12-09 --file=x --key=y</pre>
     <div class="panel">
       <h3>Plain SQL, many dates in one file</h3>
       <div class="codewin" style="box-shadow:none;margin:0">
-        <div class="bar">2026_july_december_changes.php<button class="copybtn" data-copy="sample-plain" type="button">Copy</button></div>
+        <div class="bar"><span class="fname">2026_july_december_changes.php</span><button class="copybtn" data-copy="sample-plain" type="button">Copy</button></div>
         <pre id="sample-plain">Alter::<span class="f">date</span>(<span class="s">'2026-07-01'</span>)
     -&gt;<span class="f">add</span>(<span class="s">'documents-path-prefix-storage'</span>, <span class="s">"UPDATE documents SET path = CONCAT('storage/', path) WHERE path NOT LIKE 'storage/%'"</span>);
 
@@ -365,7 +412,7 @@ Alter::<span class="f">date</span>(<span class="s">'2026-12-08'</span>)
     <div class="panel">
       <h3>Schema builder + rollback for each step</h3>
       <div class="codewin" style="box-shadow:none;margin:0">
-        <div class="bar">2026_12_10_101500_tags_setup.php<button class="copybtn" data-copy="sample-schema" type="button">Copy</button></div>
+        <div class="bar"><span class="fname">2026_12_10_101500_tags_setup.php</span><button class="copybtn" data-copy="sample-schema" type="button">Copy</button></div>
         <pre id="sample-schema">Alter::<span class="f">date</span>(<span class="s">'2026-12-10'</span>)
     -&gt;<span class="f">add</span>(<span class="s">'create-table-tags'</span>,
         <span class="k">fn</span> () =&gt; Schema::<span class="f">create</span>(<span class="s">'tags'</span>, <span class="k">function</span> ($t) {
@@ -387,7 +434,7 @@ Alter::<span class="f">date</span>(<span class="s">'2026-12-08'</span>)
     <div class="panel">
       <h3>Data updates: chunked, forced, and bound</h3>
       <div class="codewin" style="box-shadow:none;margin:0">
-        <div class="bar">2026_12_11_093000_data_fixes.php<button class="copybtn" data-copy="sample-data" type="button">Copy</button></div>
+        <div class="bar"><span class="fname">2026_12_11_093000_data_fixes.php</span><button class="copybtn" data-copy="sample-data" type="button">Copy</button></div>
         <pre id="sample-data">Alter::<span class="f">date</span>(<span class="s">'2026-12-11'</span>)
     <span class="c">// large table: chunk it, and don't hold locks — transaction: false</span>
     -&gt;<span class="f">add</span>(<span class="s">'lowercase-user-emails'</span>,

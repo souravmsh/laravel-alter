@@ -19,5 +19,5 @@
     "test": "phpunit --testsuite=Unit",
     "test-smoke": "php tests/smoke.php"
   },
-  "extra": { "laravel": { "providers": ["Souravmsh\\\\LaravelAlter\\\\AlterServiceProvider"] } }
+  "extra": { "laravel": { "providers": ["Souravmsh\\LaravelAlter\\AlterServiceProvider"] } }
 }

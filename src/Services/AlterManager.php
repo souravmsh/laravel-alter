@@ -35,6 +35,28 @@ class AlterManager
         return $this;
     }
 
+    /**
+     * Normalize a date label to Y-m-d (day granularity), accepting
+     * -, / or _ separators and an optional time suffix. Returns null
+     * for anything that is not a valid calendar date in that shape.
+     */
+    public static function normalizeDate(string $date): ?string
+    {
+        $date = trim($date);
+
+        if (preg_match('/^(\d{4})[-\/_](\d{1,2})[-\/_](\d{1,2})(?:[\sTt,].*)?$/', $date, $matches) !== 1) {
+            return null;
+        }
+
+        $year = (int) $matches[1];
+        $month = (int) $matches[2];
+        $day = (int) $matches[3];
+
+        return checkdate($month, $day, $year)
+            ? sprintf('%04d-%02d-%02d', $year, $month, $day)
+            : null;
+    }
+
     public function add(string $key, string|Closure $action, string|Closure|null $rollback = null, ?bool $transaction = null): static
     {
         $id = $this->file.'::'.$key;

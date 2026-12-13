@@ -6,22 +6,32 @@ use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
 use RuntimeException;
 use Souravmsh\LaravelAlter\Commands\Concerns\FormatsDatabaseErrors;
+use Souravmsh\LaravelAlter\Commands\Concerns\ParsesDateOption;
 use Souravmsh\LaravelAlter\Services\AlterStatementService;
 use Throwable;
 
 class StatusCommand extends Command
 {
-    use FormatsDatabaseErrors;
+    use FormatsDatabaseErrors, ParsesDateOption;
 
-    protected $signature = 'alter:status';
+    protected $signature = 'alter:status
+        {--date= : Only show statements whose date matches this date (YYYY-MM-DD)}';
 
     protected $description = 'Show pending and completed alters';
 
     public function handle(AlterStatementService $statementService): int
     {
+        [$date, $dateError] = $this->parseDateOption();
+
+        if ($dateError !== null) {
+            $this->components->error($dateError);
+
+            return self::FAILURE;
+        }
+
         try {
-            $rows = $statementService->status();
-            $orphans = $statementService->orphans();
+            $rows = $statementService->status($date);
+            $orphans = $statementService->orphans($date);
         } catch (QueryException $e) {
             $this->components->error($this->formatError($e));
 

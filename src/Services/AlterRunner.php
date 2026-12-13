@@ -38,7 +38,9 @@ class AlterRunner
             try {
                 $detectTypes = config('alter.detect_types', true) !== false;
                 $storedType = $detectTypes ? ($type ?? $this->detectedType ?? 'MIX') : null;
-                $this->repository->log($item['file'], $item['key'], $batch, $storedType);
+                $rawDate = trim((string) ($item['date'] ?? ''));
+                $storedDate = $rawDate === '' ? null : (AlterManager::normalizeDate($rawDate) ?? $rawDate);
+                $this->repository->log($item['file'], $item['key'], $batch, $storedType, $storedDate);
             } catch (Throwable $e) {
                 $hint = $e instanceof QueryException && (string) $e->getCode() === '23000'
                     ? ' A tracking row for this statement may already exist.'

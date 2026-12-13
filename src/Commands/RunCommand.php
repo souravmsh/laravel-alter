@@ -7,6 +7,7 @@ use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Souravmsh\LaravelAlter\Commands\Concerns\FormatsDatabaseErrors;
+use Souravmsh\LaravelAlter\Commands\Concerns\ParsesDateOption;
 use Souravmsh\LaravelAlter\Services\AlterRepository;
 use Souravmsh\LaravelAlter\Services\AlterRunner;
 use Souravmsh\LaravelAlter\Services\AlterStatementService;
@@ -14,11 +15,12 @@ use Throwable;
 
 class RunCommand extends Command
 {
-    use ConfirmableTrait, FormatsDatabaseErrors;
+    use ConfirmableTrait, FormatsDatabaseErrors, ParsesDateOption;
 
     protected $signature = 'alter
         {--file= : File name, with or without the timestamp (only pending statements in this file run)}
         {--key= : Statement key, requires --file (only this pending statement runs)}
+        {--date= : Only pending statements whose Alter::date() matches this date (YYYY-MM-DD); may be combined with --file/--key}
         {--force : Run in production without asking}';
 
     protected $description = 'Run the pending alters';
@@ -32,6 +34,14 @@ class RunCommand extends Command
         $keyOption = $this->option('key');
         $file = ($fileOption === null || trim((string) $fileOption) === '') ? null : basename((string) $fileOption, '.php');
         $key = ($keyOption === null || trim((string) $keyOption) === '') ? null : (string) $keyOption;
+
+        [$date, $dateError] = $this->parseDateOption();
+
+        if ($dateError !== null) {
+            $this->components->error($dateError);
+
+            return self::FAILURE;
+        }
 
         if ($key !== null && $file === null) {
             $this->components->error('The --key option requires --file.');
@@ -56,13 +66,30 @@ class RunCommand extends Command
 
         try {
             $repository->ensure();
-            $pending = $statementService->pending($file, $key);
+            $statementService->backfillDates();
+            $pending = $statementService->pending($file, $key, $date);
 
             if ($pending === []) {
+                if ($key !== null && $key !== '*' && $file !== null) {
+                    $this->components->error("No pending statement found for [{$file}::{$key}]. It may already have run. Check alter:status.");
+
+                    return self::FAILURE;
+                }
+
+                if ($file !== null && $date !== null) {
+                    $this->components->error("No pending statements found in file [{$file}] for date [{$date}]. Check alter:status.");
+
+                    return self::FAILURE;
+                }
+
                 if ($file !== null) {
-                    $this->components->error($key !== null && $key !== '*'
-                        ? "No pending statement found for [{$file}::{$key}]. It may already have run. Check alter:status."
-                        : "No pending statements found in file [{$file}]. Check alter:status.");
+                    $this->components->error("No pending statements found in file [{$file}]. Check alter:status.");
+
+                    return self::FAILURE;
+                }
+
+                if ($date !== null) {
+                    $this->components->error("No pending statements found for date [{$date}]. It may already have run. Check alter:status.");
 
                     return self::FAILURE;
                 }

@@ -138,6 +138,117 @@ UPDATE t SET a = 1') === 'update', 'detector comment prefix');
     $targets = $service->rollbackTargets(step: 2);
     check(array_column($targets['candidates'], 'key') === ['a', 'b'], 'step=2 candidates newest first');
 
+    // Date normalization.
+    check(AlterManager::normalizeDate('2026-01-02') === '2026-01-02', 'normalize Y-m-d');
+    check(AlterManager::normalizeDate('2026/1/2') === '2026-01-02', 'normalize slashes + padding');
+    check(AlterManager::normalizeDate('2026_01_02 10:11:12') === '2026-01-02', 'normalize underscores + time suffix');
+    check(AlterManager::normalizeDate('2026-02-30') === null, 'normalize rejects invalid calendar date');
+    check(AlterManager::normalizeDate('not-a-date') === null, 'normalize rejects junk');
+    check(AlterManager::normalizeDate('') === null, 'normalize rejects empty');
+
+    // Date-aware targeting with stub manager/repository.
+    $datedItems = [
+        ['id' => 'f::a', 'file' => 'f', 'key' => 'a', 'date' => '2026-01-01', 'action' => 'SQL-A', 'rollback' => 'RB-A', 'transaction' => null],
+        ['id' => 'f::b', 'file' => 'f', 'key' => 'b', 'date' => '2026/01/02', 'action' => 'SQL-B', 'rollback' => 'RB-B', 'transaction' => null],
+        ['id' => 'f::c', 'file' => 'f', 'key' => 'c', 'date' => '2026-01-02 10:00:00', 'action' => 'SQL-C', 'rollback' => 'RB-C', 'transaction' => null],
+        ['id' => 'g::d', 'file' => 'g', 'key' => 'd', 'date' => '2026-01-02', 'action' => 'SQL-D', 'rollback' => 'RB-D', 'transaction' => null],
+    ];
+    $datedDone = [
+        'f::a' => ['id' => 10, 'file' => 'f', 'key' => 'a', 'batch' => 1, 'type' => 'INSERT', 'date' => '2026-01-01'],
+        'f::b' => ['id' => 11, 'file' => 'f', 'key' => 'b', 'batch' => 1, 'type' => 'INSERT', 'date' => null],
+        'f::c' => ['id' => 12, 'file' => 'f', 'key' => 'c', 'batch' => 2, 'type' => 'INSERT', 'date' => '2025-12-31'],
+        'g::d' => ['id' => 13, 'file' => 'g', 'key' => 'd', 'batch' => 2, 'type' => 'INSERT', 'date' => '2026-01-02'],
+        'gone::x' => ['id' => 14, 'file' => 'gone', 'key' => 'x', 'batch' => 3, 'type' => 'INSERT', 'date' => '2026-01-01'],
+        'gone2::y' => ['id' => 15, 'file' => 'gone2', 'key' => 'y', 'batch' => 3, 'type' => 'INSERT', 'date' => null],
+    ];
+    $datedManager = new class($datedItems) extends AlterManager
+    {
+        public function __construct(private array $stubItems) {}
+
+        public function load(): array
+        {
+            return $this->stubItems;
+        }
+    };
+    $datedRepo = new class($datedDone) extends AlterRepository
+    {
+        public function __construct(private array $stubDone) {}
+
+        public function done(): array
+        {
+            return $this->stubDone;
+        }
+    };
+    $datedService = new AlterStatementService($datedManager, $datedRepo);
+
+    $noneDone = new class([]) extends AlterRepository
+    {
+        public function __construct(private array $stubDone) {}
+
+        public function done(): array
+        {
+            return $this->stubDone;
+        }
+    };
+    $datedPending = new AlterStatementService($datedManager, $noneDone);
+    check(array_column($datedPending->pending(null, null, '2026-01-02'), 'key') === ['b', 'c', 'd'], 'pending(date) across files, normalized');
+    check(array_column($datedPending->pending('f', null, '2026-01-02'), 'key') === ['b', 'c'], 'pending(file,date)');
+    check($datedPending->pending('f', 'b', '2026-01-01') === [], 'pending(file,key,date) intersection miss');
+    check($datedPending->skippableCount(null, null, '2026-01-02') === 3, 'skippableCount by date without file');
+
+    // Stored date wins over the file date in executed().
+    $executedC = array_values(array_filter($datedService->executed(), fn ($i) => $i['key'] === 'c'))[0];
+    check($executedC['date'] === '2025-12-31', 'executed prefers stored date over file date');
+
+    // b has no stored date, so its file date (2026/01/02) is used.
+    $targets = $datedService->rollbackTargets(date: '2026-01-02');
+    check(array_column($targets['candidates'], 'key') === ['d', 'b'] && $targets['orphans'] === [], 'rollbackTargets(date) newest first, orphans by stored date');
+
+    $targets = $datedService->rollbackTargets(date: '2026-01-01');
+    check(array_column($targets['candidates'], 'key') === ['a'] && $targets['orphans'] === ['gone::x'], 'rollbackTargets(date) orphan with matching stored date');
+
+    $targets = $datedService->rollbackTargets(date: '2026-01-01', file: 'f', key: 'a');
+    check(array_column($targets['candidates'], 'key') === ['a'] && $targets['orphans'] === [], 'rollbackTargets(date,file,key) intersection');
+
+    $threw = false;
+    try {
+        $datedService->rollbackTargets(step: 1, date: '2026-01-01');
+    } catch (InvalidArgumentException) {
+        $threw = true;
+    }
+    check($threw, 'rollbackTargets step+date rejected');
+
+    check(array_column($datedService->status('2026-01-02'), 'key') === ['b', 'd'], 'status(date) uses effective date');
+    check($datedService->orphans('2026-01-01') === ['gone::x'], 'orphans(date) excludes unknown-date orphans');
+
+    $threw = false;
+    try {
+        $datedPending->skippableCount(null, null);
+    } catch (InvalidArgumentException) {
+        $threw = true;
+    }
+    check($threw, 'skippableCount without file or date rejected');
+
+    // Backfill map: only done rows with a missing date, normalized.
+    $backfillRepo = new class($datedDone) extends AlterRepository
+    {
+        public array $filled = [];
+
+        public function __construct(private array $stubDone) {}
+
+        public function done(): array
+        {
+            return $this->stubDone;
+        }
+
+        public function fillMissingDates(array $datesById): void
+        {
+            $this->filled = $datesById;
+        }
+    };
+    $backfillService = new AlterStatementService($datedManager, $backfillRepo);
+    check($backfillService->backfillDates() === 1 && $backfillRepo->filled === ['f::b' => '2026-01-02'], 'backfillDates fills only missing stored dates');
+
     // Transaction resolution matrix.
     $runner = new AlterRunner($stubRepo, $detector);
     $resolve = new ReflectionMethod(AlterRunner::class, 'resolveTransaction');

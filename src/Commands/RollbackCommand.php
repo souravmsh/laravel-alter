@@ -10,18 +10,20 @@ use Illuminate\Support\Facades\Config;
 use InvalidArgumentException;
 use RuntimeException;
 use Souravmsh\LaravelAlter\Commands\Concerns\FormatsDatabaseErrors;
+use Souravmsh\LaravelAlter\Commands\Concerns\ParsesDateOption;
 use Souravmsh\LaravelAlter\Services\AlterRunner;
 use Souravmsh\LaravelAlter\Services\AlterStatementService;
 use Throwable;
 
 class RollbackCommand extends Command
 {
-    use FormatsDatabaseErrors;
+    use FormatsDatabaseErrors, ParsesDateOption;
 
     protected $signature = 'alter:rollback
         {--step= : Number of the most recent executed batches to roll back (default: 1)}
         {--file= : File name, with or without the timestamp}
-        {--key= : Statement key, requires --file}';
+        {--key= : Statement key, requires --file}
+        {--date= : Only completed statements whose date matches this date (YYYY-MM-DD); cannot be combined with --step}';
 
     protected $description = 'Roll back completed alters that define a rollback';
 
@@ -31,14 +33,22 @@ class RollbackCommand extends Command
         $file = $this->option('file') !== null ? basename((string) $this->option('file'), '.php') : null;
         $key = $this->option('key');
 
+        [$date, $dateError] = $this->parseDateOption();
+
+        if ($dateError !== null) {
+            $this->components->error($dateError);
+
+            return self::FAILURE;
+        }
+
         if ($step !== null && (! ctype_digit((string) $step) || (int) $step < 1)) {
             $this->components->error('The --step option must be a positive integer.');
 
             return self::FAILURE;
         }
 
-        if ($step !== null && $file !== null) {
-            $this->components->error('Use either --step or --file/--key, not both.');
+        if ($step !== null && ($file !== null || $date !== null)) {
+            $this->components->error('Use either --step or --date/--file/--key, not both.');
 
             return self::FAILURE;
         }
@@ -73,6 +83,7 @@ class RollbackCommand extends Command
                 $step !== null ? (int) $step : null,
                 $file,
                 $key !== null ? (string) $key : null,
+                $date,
             );
 
             if ($orphans !== []) {
@@ -94,7 +105,9 @@ class RollbackCommand extends Command
                     return self::FAILURE;
                 }
 
-                $this->components->info('Nothing to roll back.');
+                $this->components->info($date !== null
+                    ? "Nothing to roll back for date [{$date}]."
+                    : 'Nothing to roll back.');
 
                 return self::SUCCESS;
             }

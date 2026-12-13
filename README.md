@@ -15,9 +15,10 @@ Laravel Alter (`souravmsh/laravel-alter`) runs small database changes once each,
 - **Failure:** the run stops at the first error (exit failure, with a hint for recognised database errors such as foreign-key, deadlock/lock-timeout, and missing-table). The failed forward statement is not recorded, so the next run retries it unless you skip it; a failed rollback keeps its tracking row. Statements already completed in the batch stay completed.
 - **Transactions:** controlled globally by `alter.default_transaction` (shipped as `true`) and per statement by the 4th `add()` parameter. In auto mode transactions are only started for data commands (`INSERT`, `REPLACE`, `UPDATE`, `DELETE`); schema changes and `SELECT`s are ignored. An explicit `transaction: true` wraps the whole statement (unless the global switch is `false`).
 - **Rollback:** a statement can carry an optional inverse SQL string or function as its 3rd parameter. `alter:rollback` runs it and removes the statement's tracking row. Statements without a rollback are skipped (reported, tracking row kept). Statements with no inverse and no later corrective alter cannot be undone.
+- **Date:** each statement's `Alter::date(...)` value is stored (normalized to `Y-m-d`) in the `date` column of its tracking row. `alter`, `alter:status`, `alter:skip`, and `alter:rollback` accept `--date=YYYY-MM-DD` to scope by that date. For statements that already ran, the stored date (date at execution) wins over the file's current date; legacy rows without a stored date are backfilled from their files on the next write run. Existing tracking tables gain the `date` column automatically on `alter`/`alter:skip` — read-only commands never add it.
 
 ### Multiple dates and keys in a single file
-You can call `Alter::date(...)` multiple times in one alter file; each `->add()` uses the most recently set date. Statements run top-to-bottom, and files run in name order. Each statement is uniquely identified by **file name + key** — reusing a key in the same file throws a duplicate-key error, while the same key in different files is fine.
+You can call `Alter::date(...)` multiple times in one alter file; each `->add()` uses the most recently set date. Statements run top-to-bottom, and files run in name order. Each statement is uniquely identified by **file name + key** — reusing a key in the same file throws a duplicate-key error, while the same key in different files is fine. Use `--date=YYYY-MM-DD` on `alter`, `alter:status`, `alter:skip`, or `alter:rollback` to scope an operation to one date; separators (`/`, `_`) and a time suffix are normalized to the calendar day.
 
 ### `add()` parameters
 
@@ -96,7 +97,7 @@ The same global/per-statement rules apply to rollback execution: the rollback SQ
 You can add to an existing date at any time. The next run executes only the new keys, as a new batch.
 
 ### Rollback
-Only statements **with** a rollback parameter (3rd `add()` argument — raw SQL or a function, see `add()` parameters above) can be rolled back. Run inverses with `php artisan alter:rollback`, optionally scoped by `--step=N` (last N executed batches, default 1) or `--file=x` / `--file=x --key=y` — `--step` cannot be combined with `--file`/`--key`, and `--key` requires `--file`. See the Commands table below.
+Only statements **with** a rollback parameter (3rd `add()` argument — raw SQL or a function, see `add()` parameters above) can be rolled back. Run inverses with `php artisan alter:rollback`, optionally scoped by `--step=N` (last N executed batches, default 1), `--date=YYYY-MM-DD` (all executed statements of that date, any batch), or `--file=x` / `--file=x --key=y` — `--date` may be combined with `--file`/`--key` as an intersection, `--step` cannot be combined with `--date`/`--file`/`--key`, and `--key` requires `--file`. See the Commands table below.
 
 Rollback semantics:
 
@@ -104,7 +105,7 @@ Rollback semantics:
 - Statements run newest-first (reverse execution order), and the run stops at the first error. Statements already rolled back stay rolled back; the failed statement keeps its tracking row, so re-running `alter:rollback` resumes there.
 - Statements **without** a rollback parameter are skipped in batch/step mode: nothing runs for them, their tracking row is kept (still `Done`), and they are listed in the command output. In targeted `--key` mode, asking for a statement without a rollback is an error.
 - Statements marked done with `alter:skip` never ran, so they are not rollback targets.
-- The alter file must still exist — rollback SQL lives only in the file, never in the database. A row whose file was deleted is reported as orphaned and cannot be rolled back.
+- The alter file must still exist — rollback SQL lives only in the file, never in the database. A row whose file was deleted is reported as orphaned and cannot be rolled back. With `--date`, orphans are matched by their stored `date` column, so an orphan from another date does not block the rollback; legacy orphans without a stored date are excluded in date-only scope (and block conservatively in `--file` + `--date` scope).
 - If the `alters` table does not exist, rollback finds nothing done and reports "Nothing to roll back" without creating the table — the table is only (re)created by the write paths `alter` and `alter:skip`, never by read paths (`alter:status` or a no-op rollback).
 - Database errors stop the run at the failed statement and are reported with a hint where the package can recognise one (foreign-key/integrity `23000`, deadlock/lock timeout, missing table). Foreign-key checks are never disabled automatically: if the inverse deletes a parent row that child tables still reference, fix the inverse to delete child rows first (or add `ON DELETE CASCADE` to your own constraint) and re-run — the tracking row is kept until the inverse succeeds.
 - If the inverse itself succeeded but removing the tracking row failed, the error says so explicitly: the inverse may already be applied while the statement is still marked `Done`. Fix the cause, confirm the inverse is applied, remove that `alters` row manually, and only then retry — otherwise the inverse will run again. (In transactional mode the inverse is rolled back together with the failed delete, so a plain retry is safe.)
@@ -218,14 +219,18 @@ Run `php artisan <command> --help` for any command's exact options.
 | `alter` | Runs all pending statements as one batch, creating the tracking table if needed |
 | `alter --file=x` | Runs only the pending statements in one file, as one batch |
 | `alter --file=x --key=y` | Runs only that one pending statement (already-run statements are never re-run) |
+| `alter --date=YYYY-MM-DD` | Runs only the pending statements with that date (combinable with `--file`/`--key`) |
 | `alter:make name` | Creates a timestamped file |
 | `alter:status` | Shows pending, completed, and skipped statements (with rollback availability), plus orphaned tracking rows whose file was deleted |
+| `alter:status --date=YYYY-MM-DD` | Shows only statements of that date (read-only; orphans matched by stored date) |
 | `alter:skip --file=x --key=y` | Marks one statement as done without running it |
 | `alter:skip --file=x` | Marks every pending statement in the file as done (`--key="*"` also works) |
+| `alter:skip --date=YYYY-MM-DD` | Marks every pending statement of that date as done, across files (combinable with `--file`/`--key`) |
 | `alter:rollback` | Rolls back the last batch — only statements with a rollback parameter run their inverse; others are skipped and reported |
 | `alter:rollback --step=2` | Rolls back the last 2 batches, newest first |
+| `alter:rollback --date=YYYY-MM-DD` | Rolls back that date's executed statements, newest first (cannot combine with `--step`) |
 | `alter:rollback --file=x --key=y` | Rolls back one statement (or a whole file with `--file=x`) |
-`alter:skip` requires `--file`; omitting `--key` skips the whole file (keep the quotes around `"*"` if you pass it explicitly, or the terminal may replace it with file names). Skipping a whole file covers only the statements in it now; ones added later still run.
+`alter:skip` requires `--file` or `--date` (at least one); omitting `--key` skips the whole scope — the file, the date, or their intersection (keep the quotes around `"*"` if you pass it explicitly, or the terminal may replace it with file names). Skipping a whole file or date covers only the statements matching now; ones added later still run.
 `alter` and `alter:skip` accept `--force` (run in production without asking); `alter:rollback` deliberately has no `--force` bypass. Targeted runs only ever execute statements that have not run yet — if the requested file/key has nothing pending (for example it already ran), the command fails with a "no pending statement" error instead of silently doing nothing. To undo a completed change, give the statement a rollback parameter (3rd `add()` argument) and run `alter:rollback`; statements without one cannot be rolled back — add a new corrective statement instead.
 
 ### Installation
@@ -256,13 +261,14 @@ The config file lives at `config/alter.php` in the package root and is publishab
 | `lock.ttl` | Lock TTL in seconds | `3600` |
 | `detect_types` | Auto-detect and store SQL query type | `true` |
 | `default_transaction` | Global transaction switch (`true`/`false`/`null`) — see Transactions section for the full global × per-statement matrix | `true` |
-The `alters` table is created automatically by `alter` and `alter:skip`, and its shape (`id`, `file`, `key`, `type`, `batch`, plus the unique `(file, key)` index) is validated whenever it exists. If a table with the configured name exists with a different shape, commands fail with a clear message to back it up, drop it, and re-run `php artisan alter` — it is never migrated or altered automatically. Creation is race-safe if two processes try at once.
+The `alters` table is created automatically by `alter` and `alter:skip`, and its shape (`id`, `file`, `key`, `type`, `batch`, plus the unique `(file, key)` index) is validated whenever it exists. If a table with the configured name exists with a different core shape, commands fail with a clear message to back it up, drop it, and re-run `php artisan alter`. The one exception: a legacy table missing only the `date` column is upgraded in place (nullable column added, nothing dropped) by the next `alter`/`alter:skip` write, and its existing rows are backfilled with dates from their files where the file still exists. Table creation is race-safe if two processes try at once.
 | Column | Meaning | Example | Indexed |
 |--------|---------|---------|---------|
 | `id` | Auto-increment ID | 1 | Yes (primary) |
 | `file` | Alter file name (without `.php`) | `2026_12_08_233800_user_changes` | Yes |
 | `key` | Statement key | `add-phone` | Yes |
 | `batch` | Run group | 1 | Yes |
+| `date` | Statement's `Alter::date(...)`, normalized to `Y-m-d` when parseable (raw label otherwise; `null` when unknown) | `2026-12-09` | Yes |
 | `type` | Type of executed query | `INSERT`, `CREATE`, `ALTER`, `UPDATE`, `DELETE`, `DROP`, `TRUNCATE`, `RENAME`, `MIX`, `SKIPPED` (via `alter:skip`), or `null` (when `detect_types` is `false`, or a legacy pre-`SKIPPED` row) | No |
 A unique constraint on `(file, key)` prevents the same statement from being recorded twice. Separate indexes on `file`, `key`, and `batch` keep lookups fast as the table grows.
 ### Query type detection
@@ -306,7 +312,8 @@ laravel-alter/
     │   └── AlterTypeDetector.php     (SQL verb/type detection)
     └── Commands/
         ├── Concerns/
-        │   └── FormatsDatabaseErrors.php (shared SQLSTATE error hints)
+        │   ├── FormatsDatabaseErrors.php (shared SQLSTATE error hints)
+        │   └── ParsesDateOption.php      (shared --date validation/normalization)
         ├── MakeCommand.php       (alter:make)
         ├── RunCommand.php        (alter)
         ├── SkipCommand.php       (alter:skip)
@@ -329,10 +336,10 @@ Compatible with Laravel 10.x, 11.x, 12.x, and 13.x (PHP 8.1+). The integration s
 
 | Laravel | Testbench | PHPUnit | Result |
 | --- | --- | --- | --- |
-| 10.50 | 8.x | 10.5 | 18 tests / 85 assertions |
-| 11.57 | 9.x | 11.5 | 18 tests / 85 assertions |
-| 12.77 | 10.x | 11.5 | 18 tests / 85 assertions |
-| 13.46 | 11.x | 12.5 | 18 tests / 85 assertions |
+| 10.50 | 8.x | 10.5 | 26 tests / 160 assertions |
+| 11.57 | 9.x | 11.5 | 26 tests / 160 assertions |
+| 12.77 | 10.x | 11.5 | 26 tests / 160 assertions |
+| 13.46 | 11.x | 12.5 | 26 tests / 160 assertions |
 
 The package was also run on Laravel 12 with SQLite and MariaDB 10.11. Every case in the following table passed on both (that run predates rollback and the global transaction switch).
 | Case | Checked |
@@ -349,7 +356,7 @@ The package was also run on Laravel 12 with SQLite and MariaDB 10.11. Every case
 | Query type detection | `type` column populated correctly per statement |
 Not tested: PostgreSQL, SQL Server, a shared cache lock, and installing through Composer. In the Examples section only create table, add column by SQL, insert and update were run.
 
-Rollback / global-transaction behaviour verified against in-memory SQLite via Orchestra Testbench (PHP 8.5, Laravel 10–13 — PHPUnit: 18 tests / 85 assertions passing; `php tests/smoke.php`: 30 checks passing, covering detector/CTE verbs, `add()` parameter order, rollback targeting, pending filtering, and the transaction-resolution matrix without a framework; a MariaDB/MySQL run is still pending):
+Rollback / global-transaction / date behaviour verified against in-memory SQLite via Orchestra Testbench (PHP 8.5, Laravel 10–13 — PHPUnit: 26 tests / 160 assertions passing; `php tests/smoke.php`: 49 checks passing, covering detector/CTE verbs, `add()` parameter order, rollback targeting, pending filtering, date normalization/targeting/backfill, and the transaction-resolution matrix without a framework; a MariaDB/MySQL run is still pending):
 
 - `alter --file=x` / `--file=x --key=y` run only matching *pending* statements (already-run statements never re-run; targeted miss fails), as one batch; plain `alter` still runs everything pending
 - `alter:rollback` round-trips: raw `UPDATE` ↔ inverse `UPDATE`, `INSERT` ↔ `DELETE`, schema create ↔ drop (raw SQL and closures)
@@ -359,3 +366,4 @@ Rollback / global-transaction behaviour verified against in-memory SQLite via Or
 - Global `default_transaction` matrix: `false` vetoes `add(..., true)`; `true` + `add(..., false)` runs without a transaction; explicit `true` wraps the whole statement; schema changes and `SELECT`s never start one in auto mode; closure `type` still recorded under global `true`/`false`
 - Missing `alters` table: `alter` and `alter:skip` create it; `alter:status` and `alter:rollback` with nothing done create nothing and succeed as no-ops; a wrong-shape table fails with a clear recreate message
 - FK-blocked rollback (`SQLSTATE 23000`): row kept, child-first hint shown, foreign-key checks never disabled automatically; tracking insert/delete failures after the SQL ran report the stuck state instead of a raw database error
+- `--date` on `alter`/`alter:status`/`alter:skip`/`alter:rollback`: date-scoped run/preview/skip/rollback with `--file`/`--key` intersections, `--step` conflict and invalid-date rejection; `date` stored on executed and skipped rows; legacy table without `date` works read-only, upgrades and backfills on first write; orphan rollbacks matched by stored date; editing `Alter::date()` after a run does not move the statement's stored date bucket

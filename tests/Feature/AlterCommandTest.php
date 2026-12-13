@@ -347,4 +347,249 @@ PHP);
         $this->assertSame(1, $exit);
         $this->assertStringContainsString('Failed to load alter file', Artisan::output());
     }
+
+    public function test_date_option_runs_only_matching_pending_and_stores_date(): void
+    {
+        $file = $this->writeAlter('dated_tags', <<<'PHP'
+    ->add('insert-a', "INSERT INTO tags (name) VALUES ('a-tag')", "DELETE FROM tags WHERE name = 'a-tag'");
+Alter::date('2026-01-02')
+    ->add('insert-b', "INSERT INTO tags (name) VALUES ('b-tag')", "DELETE FROM tags WHERE name = 'b-tag'");
+PHP);
+
+        // Invalid date fails before anything runs (and creates no table).
+        $exit = Artisan::call('alter', ['--force' => true, '--date' => 'not-a-date']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('must be a date', Artisan::output());
+        $this->assertFalse(Schema::hasTable('alters'));
+
+        // Slash separators are normalized to Y-m-d.
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true, '--date' => '2026/01/02']), Artisan::output());
+        $this->assertDatabaseMissing('tags', ['name' => 'a-tag']);
+        $this->assertDatabaseHas('tags', ['name' => 'b-tag']);
+        $this->assertSame(1, DB::table('alters')->count());
+        $this->assertDatabaseHas('alters', ['file' => $file, 'key' => 'insert-b', 'date' => '2026-01-02', 'batch' => 1]);
+
+        // Already-run targeted statement still fails, even with a matching date.
+        $exit = Artisan::call('alter', ['--force' => true, '--date' => '2026-01-02', '--file' => $file, '--key' => 'insert-b']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('No pending statement found', Artisan::output());
+
+        // Scoped run with nothing pending for that date fails with a date message.
+        $exit = Artisan::call('alter', ['--force' => true, '--date' => '2026-01-02']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('No pending statements found for date [2026-01-02]', Artisan::output());
+
+        // Plain run executes the remaining date and stores its date.
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true]));
+        $this->assertDatabaseHas('tags', ['name' => 'a-tag']);
+        $this->assertDatabaseHas('alters', ['file' => $file, 'key' => 'insert-a', 'date' => '2026-01-01', 'batch' => 2]);
+    }
+
+    public function test_rollback_date_option_rolls_back_only_matching_date(): void
+    {
+        $this->writeAlter('dated_tags', <<<'PHP'
+    ->add('insert-a', "INSERT INTO tags (name) VALUES ('a-tag')", "DELETE FROM tags WHERE name = 'a-tag'");
+Alter::date('2026-01-02')
+    ->add('insert-b', "INSERT INTO tags (name) VALUES ('b-tag')", "DELETE FROM tags WHERE name = 'b-tag'")
+    ->add('insert-c', "INSERT INTO tags (name) VALUES ('c-tag')");
+PHP);
+
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true]));
+
+        $this->useLocalEnvironment();
+
+        // --step cannot be combined with --date; invalid dates are rejected.
+        $exit = Artisan::call('alter:rollback', ['--step' => 1, '--date' => '2026-01-02']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('Use either --step', Artisan::output());
+
+        $exit = Artisan::call('alter:rollback', ['--date' => 'nope']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('must be a date', Artisan::output());
+
+        // Only the 2026-01-02 statements roll back; c has no inverse and is reported.
+        $exit = Artisan::call('alter:rollback', ['--date' => '2026-01-02']);
+        $output = Artisan::output();
+        $this->assertSame(0, $exit, $output);
+        $this->assertStringContainsString('Skipped 1 statement(s)', $output);
+        $this->assertDatabaseHas('tags', ['name' => 'a-tag']);
+        $this->assertDatabaseMissing('tags', ['name' => 'b-tag']);
+        $this->assertDatabaseHas('tags', ['name' => 'c-tag']);
+        $this->assertSame(2, DB::table('alters')->count());
+
+        // Re-running the same date: only the irreversible statement remains.
+        $this->assertSame(0, Artisan::call('alter:rollback', ['--date' => '2026-01-02']));
+        $this->assertSame(2, DB::table('alters')->count());
+
+        $this->assertSame(0, Artisan::call('alter:rollback', ['--date' => '2026-01-01']));
+        $this->assertDatabaseMissing('tags', ['name' => 'a-tag']);
+        $this->assertSame(1, DB::table('alters')->count());
+    }
+
+    public function test_status_and_skip_date_options(): void
+    {
+        $fileA = $this->writeAlter('a_dated', <<<'PHP'
+    ->add('insert-a', "INSERT INTO tags (name) VALUES ('a-tag')");
+Alter::date('2026-01-02')
+    ->add('insert-b', "INSERT INTO tags (name) VALUES ('b-tag')");
+PHP);
+        $fileB = $this->writeAlter('b_dated', <<<'PHP'
+    ->add('insert-d', "INSERT INTO tags (name) VALUES ('d-tag')");
+PHP);
+
+        // Status filtered by date is read-only (no alters table created).
+        $exit = Artisan::call('alter:status', ['--date' => '2026-01-02']);
+        $output = Artisan::output();
+        $this->assertSame(0, $exit, $output);
+        $this->assertStringContainsString('insert-b', $output);
+        $this->assertStringNotContainsString('insert-a', $output);
+        $this->assertStringNotContainsString('insert-d', $output);
+        $this->assertFalse(Schema::hasTable('alters'));
+
+        $exit = Artisan::call('alter:status', ['--date' => 'junk']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('must be a date', Artisan::output());
+
+        // Skip requires --file or --date; --key still requires --file.
+        $exit = Artisan::call('alter:skip', ['--force' => true]);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('--file option is required', Artisan::output());
+
+        $exit = Artisan::call('alter:skip', ['--force' => true, '--date' => '2026-01-02', '--key' => 'insert-b']);
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('--key option requires --file', Artisan::output());
+
+        // Skipping by date covers matching statements across files, storing the date.
+        $this->assertSame(0, Artisan::call('alter:skip', ['--force' => true, '--date' => '2026-01-01']), Artisan::output());
+        $this->assertSame(2, DB::table('alters')->count());
+        $this->assertDatabaseHas('alters', ['file' => $fileA, 'key' => 'insert-a', 'type' => 'SKIPPED', 'date' => '2026-01-01']);
+        $this->assertDatabaseHas('alters', ['file' => $fileB, 'key' => 'insert-d', 'type' => 'SKIPPED', 'date' => '2026-01-01']);
+
+        // Only the unskipped statement runs afterwards.
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true]));
+        $this->assertSame(['b-tag'], DB::table('tags')->pluck('name')->all());
+    }
+
+    public function test_legacy_table_without_date_column_is_upgraded_and_backfilled_by_alter(): void
+    {
+        $file = $this->writeAlter('dated_tags', <<<'PHP'
+    ->add('insert-a', "INSERT INTO tags (name) VALUES ('a-tag')", "DELETE FROM tags WHERE name = 'a-tag'");
+Alter::date('2026-01-02')
+    ->add('insert-b', "INSERT INTO tags (name) VALUES ('b-tag')", "DELETE FROM tags WHERE name = 'b-tag'");
+PHP);
+
+        // Simulate a pre-upgrade alters table: legacy shape, no date column.
+        $this->createLegacyAltersTable();
+        DB::table('tags')->insert(['name' => 'a-tag']);
+        DB::table('alters')->insert(['file' => $file, 'key' => 'insert-a', 'type' => 'INSERT', 'batch' => 1]);
+
+        // Read paths work and do not add the column.
+        $exit = Artisan::call('alter:status');
+        $output = Artisan::output();
+        $this->assertSame(0, $exit, $output);
+        $this->assertStringContainsString('Done', $output);
+        $this->assertFalse(Schema::hasColumn('alters', 'date'));
+
+        // First write adds the column and backfills the legacy row from its file,
+        // even though this scoped run itself has nothing pending to execute.
+        $exit = Artisan::call('alter', ['--force' => true, '--date' => '2026-01-01']);
+        $this->assertSame(1, $exit);
+        $this->assertTrue(Schema::hasColumn('alters', 'date'));
+        $this->assertDatabaseHas('alters', ['file' => $file, 'key' => 'insert-a', 'date' => '2026-01-01', 'batch' => 1]);
+
+        // The remaining statement runs normally and stores its date.
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true]));
+        $this->assertDatabaseHas('alters', ['file' => $file, 'key' => 'insert-b', 'date' => '2026-01-02', 'batch' => 2]);
+    }
+
+    public function test_rollback_date_works_on_legacy_table_without_date_column(): void
+    {
+        $file = $this->writeAlter('tags', <<<'PHP'
+    ->add('insert-tag', "INSERT INTO tags (name) VALUES ('news')", "DELETE FROM tags WHERE name = 'news'");
+PHP);
+
+        $this->createLegacyAltersTable();
+        DB::table('tags')->insert(['name' => 'news']);
+        DB::table('alters')->insert(['file' => $file, 'key' => 'insert-tag', 'type' => 'INSERT', 'batch' => 1]);
+
+        $this->useLocalEnvironment();
+        $exit = Artisan::call('alter:rollback', ['--date' => '2026-01-01']);
+        $this->assertSame(0, $exit, Artisan::output());
+        $this->assertDatabaseMissing('tags', ['name' => 'news']);
+        $this->assertSame(0, DB::table('alters')->count());
+        // Rollback does not add the column or create anything on legacy tables.
+        $this->assertFalse(Schema::hasColumn('alters', 'date'));
+    }
+
+    public function test_rollback_date_uses_stored_date_for_orphaned_rows(): void
+    {
+        $fileA = $this->writeAlter('a_tags', <<<'PHP'
+    ->add('insert-a', "INSERT INTO tags (name) VALUES ('a-tag')", "DELETE FROM tags WHERE name = 'a-tag'");
+PHP);
+        $this->writeAlter('b_tags', <<<'PHP'
+;
+Alter::date('2026-01-02')
+    ->add('insert-b', "INSERT INTO tags (name) VALUES ('b-tag')", "DELETE FROM tags WHERE name = 'b-tag'");
+PHP);
+
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true]));
+
+        unlink($this->altersPath().'/'.$fileA.'.php');
+
+        $this->useLocalEnvironment();
+
+        // The orphan belongs to 2026-01-01, so it does not block the other date.
+        $this->assertSame(0, Artisan::call('alter:rollback', ['--date' => '2026-01-02']), Artisan::output());
+        $this->assertDatabaseMissing('tags', ['name' => 'b-tag']);
+        $this->assertSame(1, DB::table('alters')->count());
+
+        // Rolling back the orphan's own date reports the missing file.
+        $exit = Artisan::call('alter:rollback', ['--date' => '2026-01-01']);
+        $output = Artisan::output();
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('no longer exists', $output);
+        $this->assertStringContainsString($fileA.'::insert-a', $output);
+        $this->assertDatabaseHas('tags', ['name' => 'a-tag']);
+    }
+
+    public function test_stored_date_wins_over_edited_file_date_on_rollback(): void
+    {
+        $file = $this->writeAlter('tags', <<<'PHP'
+    ->add('insert-tag', "INSERT INTO tags (name) VALUES ('news')", "DELETE FROM tags WHERE name = 'news'");
+PHP);
+
+        $this->assertSame(0, Artisan::call('alter', ['--force' => true]));
+
+        // Editing Alter::date() after the run must not move the statement's bucket.
+        file_put_contents($this->altersPath().'/'.$file.'.php', <<<'PHP'
+<?php
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Souravmsh\LaravelAlter\Facades\Alter;
+
+Alter::date('2026-01-03')
+    ->add('insert-tag', "INSERT INTO tags (name) VALUES ('news')", "DELETE FROM tags WHERE name = 'news'");
+PHP);
+
+        $this->useLocalEnvironment();
+
+        $this->assertSame(0, Artisan::call('alter:rollback', ['--date' => '2026-01-03']), Artisan::output());
+        $this->assertDatabaseHas('tags', ['name' => 'news']);
+
+        $this->assertSame(0, Artisan::call('alter:rollback', ['--date' => '2026-01-01']), Artisan::output());
+        $this->assertDatabaseMissing('tags', ['name' => 'news']);
+    }
+
+    private function createLegacyAltersTable(): void
+    {
+        Schema::create('alters', function (Blueprint $table) {
+            $table->increments('id');
+            $table->string('file');
+            $table->string('key');
+            $table->string('type')->nullable();
+            $table->integer('batch');
+            $table->unique(['file', 'key']);
+        });
+    }
 }
